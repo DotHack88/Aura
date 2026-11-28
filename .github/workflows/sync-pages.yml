@@ -8,6 +8,12 @@ name: sync-pages-site
 on:
   release:
     types: [published]
+  # Permette di testare/sincronizzare manualmente: https://github.com/DotHack88/Aura/actions
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag della release da sincronizzare (vuoto = ultima release)"
+        required: false
 
 permissions:
   contents: write
@@ -22,7 +28,14 @@ jobs:
         id: ver
         run: |
           set -euo pipefail
+          # Tag: da evento release, o dall'input manuale, o ultima release (fallback)
           TAG="${{ github.event.release.tag_name }}"
+          if [ -z "$TAG" ]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
+          fi
           VER="${TAG#v}"
           SIZE_BYTES=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
             --jq '.assets[] | select(.name | endswith("-release.apk")) | .size' | head -1 || true)
