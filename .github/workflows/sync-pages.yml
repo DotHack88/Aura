@@ -25,7 +25,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Sul trigger "release: published" il checkout di default va in detached HEAD
+      # (sul tag), e il "git push" finale fallisce ("not on a branch"). La Pagina
+      # che aggiorniamo (docs/index.html) vive su main, e versione/dimensione APK
+      # arrivano via "gh api" (non dal working tree): quindi si lavora su main.
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Compute new version and APK size
         id: ver
