@@ -72,6 +72,34 @@
             </intent-filter>
         </service>
 
+        <!-- Home screen widgets: compatto 4x1 ed esteso 4x2 (stesso stato condiviso) -->
+        <receiver
+            android:name=".widget.AuraWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aura_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.AuraWidgetProviderLarge"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aura_widget_info_large" />
+        </receiver>
+
+        <!-- Riceve i comandi dai pulsanti del widget (play/pausa, prev, next) -->
+        <receiver
+            android:name=".widget.AuraWidgetControlReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>

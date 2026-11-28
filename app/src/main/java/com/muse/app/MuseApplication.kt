@@ -18,6 +18,11 @@ import com.muse.app.data.remote.YoutubeApiService
 import com.muse.app.data.repository.MusicRepository
 import com.muse.app.player.PlayerManager
 import com.muse.app.player.NewPipeStreamExtractor
+import com.muse.app.widget.WidgetSync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -34,6 +39,9 @@ class MuseApplication : Application(), coil.ImageLoaderFactory {
 
     lateinit var playerManager: PlayerManager
         private set
+
+    /** Job di raccolta del flusso playerState → WidgetSync (cancelato in onTerminate). */
+    private var widgetSyncJob: Job? = null
 
     lateinit var syncService: FirestoreSyncService
         private set
@@ -162,9 +170,19 @@ class MuseApplication : Application(), coil.ImageLoaderFactory {
 
         // Player Manager
         playerManager = PlayerManager(this, musicRepository)
+
+        // Widgets home screen: aggiorna le istanze a ogni variazione
+        // rilevante dello stato (brano, play/pausa, caricamento).
+        // WidgetSync è già throttled: filtra i tick di progresso.
+        widgetSyncJob = CoroutineScope(Dispatchers.Main.immediate).launch {
+            playerManager.playerState.collect { state ->
+                WidgetSync.onStateChanged(applicationContext, state)
+            }
+        }
     }
 
     override fun onTerminate() {
+        widgetSyncJob?.cancel()
         if (::playerManager.isInitialized) {
             playerManager.release()
         }

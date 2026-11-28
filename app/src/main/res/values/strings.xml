@@ -1,3 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Aura</string>
+
+    <!-- Widget Aura (4x1 e 4x2) -->
+    <string name="widget_music_label">Aura Player</string>
+    <string name="widget_music_large_label">Aura Player XL</string>
+    <string name="widget_artwork">Copertina del brano</string>
+    <string name="widget_no_track">Nessun brano in riproduzione</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pausa</string>
+    <string name="widget_prev">Brano precedente</string>
+    <string name="widget_next">Brano successivo</string>
 </resources>

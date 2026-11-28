@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#000000</color>
+
+    <!-- Widget Aura -->
+    <color name="widget_text">#F9FAFB</color>
+    <color name="widget_text_sub">#9CA3AF</color>
+    <color name="widget_accent">#8B5CF6</color>
 </resources>
