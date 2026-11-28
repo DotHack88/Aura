@@ -21,6 +21,9 @@ permissions:
 jobs:
   update-docs:
     runs-on: ubuntu-latest
+    # Necessario per l'uso di `gh api` (lettura metadati release) e per il push
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
