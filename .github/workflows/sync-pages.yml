@@ -1,0 +1,52 @@
+name: sync-pages-site
+
+# Regola: ogni volta che viene pubblicata una release GitHub su DotHack88/Aura,
+# la pagina GitHub Pages (docs/index.html -> https://dothack88.github.io/Aura/)
+# viene aggiornata automaticamente con la nuova versione, il link dell'APK
+# e la dimensione del file. Non serve più farlo a mano.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  update-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute new version and APK size
+        id: ver
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.release.tag_name }}"
+          VER="${TAG#v}"
+          SIZE_BYTES=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            --jq '.assets[] | select(.name | endswith("-release.apk")) | .size' | head -1 || true)
+          MB="${SIZE_BYTES:-61440000}"
+          MB=$(( MB / 1048576 ))
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "mb=$MB" >> "$GITHUB_OUTPUT"
+
+      - name: Update docs/index.html
+        run: |
+          set -euo pipefail
+          VER="${{ steps.ver.outputs.version }}"
+          MB="${{ steps.ver.outputs.mb }}"
+          # Sostituisce ogni versione semantica e ogni nome APK/A href con quelli nuovi
+          perl -0pi -e "s/v\d+\.\d+\.\d+/v${VER}/g" docs/index.html
+          perl -0pi -e "s/Aura-\d+\.\d+\.\d+-release\.apk/Aura-${VER}-release.apk/g" docs/index.html
+          perl -0pi -e "s/~\d+ MB/~${MB} MB/g" docs/index.html
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: auto-update Pages site to v${VER} (release sync)"
+            git push
+          else
+            echo "docs/index.html già aggiornato, nessun cambio."
+          fi
