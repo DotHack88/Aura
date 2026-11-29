@@ -69,7 +69,7 @@ fun ProfileScreen(
     ) {
         Column(
             modifier = Modifier
-                .padding(24.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 120.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
