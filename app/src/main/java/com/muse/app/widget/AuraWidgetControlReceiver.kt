@@ -17,9 +17,13 @@ class AuraWidgetControlReceiver : BroadcastReceiver() {
         val pm = runCatching { app.playerManager }.getOrNull() ?: return
 
         when (intent.action) {
-            ACTION_PLAY_PAUSE -> pm.togglePlayPause()
-            ACTION_NEXT -> pm.next()
-            ACTION_PREV -> pm.previous()
+            ACTION_PLAY_PAUSE -> pm.resumeLastSession()
+            // Da idle anche prev/next "riaccendono" la sessione salvata
+            // (PlayerManager.resumeLastSession): stesso comportamento del
+            // widget di Spotify. Con sessione attiva restano i comandi
+            // standard del player.
+            ACTION_NEXT -> if (pm.playerState.value.currentTrack != null) pm.next() else pm.resumeLastSession()
+            ACTION_PREV -> if (pm.playerState.value.currentTrack != null) pm.previous() else pm.resumeLastSession()
             else -> Log.w("AuraWidget", "Azione sconosciuta: ${intent.action}")
         }
         // L'aggiornamento visuale del widget arriva automaticamente dal

@@ -7,6 +7,8 @@
     <string name="widget_music_large_label">Aura Player XL</string>
     <string name="widget_artwork">Copertina del brano</string>
     <string name="widget_no_track">Nessun brano in riproduzione</string>
+    <string name="widget_idle_hint">Tocca play per riprendere Aura</string>
+    <string name="widget_progress">Avanzamento brano</string>
     <string name="widget_play">Play</string>
     <string name="widget_pause">Pausa</string>
     <string name="widget_prev">Brano precedente</string>
