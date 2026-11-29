@@ -29,10 +29,16 @@ import kotlinx.coroutines.launch
  * Ponte tra il player (in-process) e i widget della home screen.
  *
  * - [onStateChanged] è chiamato da [com.muse.app.player.PlayerManager] a ogni
- *   variazione rilevante (brano, play/pausa, caricamento). Persiste uno snello
- *   snapshot in [android.content.SharedPreferences] e aggiorna subito i RemoteViews.
- * - I pulsanti (Play/Pausa, Precedente, Successivo) agiscono sul player tramite
- *   [AuraWidgetControlReceiver] che inoltra le azioni a [PlayerManager].
+ *   variazione rilevante (brano, play/pausa, caricamento, passi di progresso
+ *   di [PROGRESS_STEP_MS]). Persiste uno snello snapshot in
+ *   [android.content.SharedPreferences] e aggiorna subito i RemoteViews.
+ * - Quando il processo riparte e non c'è ancora sessione attiva
+ *   ([PlayerState.currentTrack] == null), il widget mostra l'ultima sessione
+ *   salvata **in pausa** (come il widget di Spotify): il tasto play la
+ *   riprende tramite [com.muse.app.player.PlayerManager.resumeLastSession].
+ * - I pulsanti (Play/Pausa, Precedente, Successivo) agiscono sul player
+ *   tramite [AuraWidgetControlReceiver] che inoltra le azioni a
+ *   [com.muse.app.player.PlayerManager] — e da idle ripristinano la coda.
  */
 object WidgetSync {
 
@@ -42,28 +48,49 @@ object WidgetSync {
     private const val KEY_ARTIST = "artist"
     private const val KEY_THUMB = "thumbnail_url"
     private const val KEY_IS_PLAYING = "is_playing"
+    private const val KEY_DURATION = "duration_ms"
+    private const val KEY_PROGRESS = "progress_ms"
 
     /** Soglia (in dp) per distinguere il widget 4x2 da quello 4x1. */
     private const val LARGE_MIN_WIDTH_DP = 240f
 
-    /** Da chiamare a ogni variazione dello stato del player (throttled internamente). */
+    /** Granularità del progresso nel widget: refresh a ogni salto di 15 s. */
+    const val PROGRESS_STEP_MS = 15_000L
+
+    /** Da chiamare a ogni variazione rilevante dello stato del player (throttled internamente). */
     fun onStateChanged(appContext: Context, state: PlayerState) {
         val context = appContext.applicationContext
         val track = state.currentTrack
-
-        // Firma: aggiorna solo quando cambia qualcosa di rilevante, non a
-        // ogni tick del progresso (che viene aggiornato ~1/secondo).
-        val signature = "${track?.id}|${state.isPlaying}|${state.isLoading}"
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        if (track == null) {
+            // Stato iniziale (processo appena ripartito, player non ancora
+            // ripristinato): non azzerare la sessione salvata. Se ne esiste
+            // una, rimarcarla in pausa e rinfrescare i widget — il tasto
+            // play la riprende via PlayerManager.resumeLastSession().
+            if (prefs.getString(KEY_TITLE, null).isNullOrEmpty()) return
+            if (prefs.getBoolean(KEY_IS_PLAYING, false)) {
+                prefs.edit().putBoolean(KEY_IS_PLAYING, false).apply()
+            }
+            refreshWidgets(context)
+            return
+        }
+
+        // Firma: aggiorna solo quando cambia qualcosa di rilevante. Il
+        // progresso entra a scatti di [PROGRESS_STEP_MS], non a ogni tick.
+        val progressBucket = state.positionMs / PROGRESS_STEP_MS
+        val signature = "${track.id}|${state.isPlaying}|${state.isLoading}|$progressBucket"
         if (prefs.getString(KEY_SIG, null) == signature) return
 
-        val thumbUrl = track?.thumbnailUrl?.takeIf { it.isNotEmpty() }
+        val thumbUrl = track.thumbnailUrl.takeIf { it.isNotEmpty() }
         prefs.edit()
             .putString(KEY_SIG, signature)
-            .putString(KEY_TITLE, track?.title)
-            .putString(KEY_ARTIST, track?.artist)
+            .putString(KEY_TITLE, track.title)
+            .putString(KEY_ARTIST, track.artist)
             .putString(KEY_THUMB, thumbUrl)
             .putBoolean(KEY_IS_PLAYING, state.isPlaying)
+            .putLong(KEY_DURATION, state.durationMs)
+            .putLong(KEY_PROGRESS, state.positionMs)
             .apply()
 
         refreshWidgets(context)
@@ -79,16 +106,27 @@ object WidgetSync {
         if (ids.isEmpty()) return
 
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val hasTrack = !prefs.getString(KEY_TITLE, null).isNullOrEmpty()
-        val title = prefs.getString(KEY_TITLE, null)
-            ?: appContext.getString(R.string.widget_no_track)
-        val artist = prefs.getString(KEY_ARTIST, null) ?: ""
+        // hasSession (non "hasTrack"): il widget mostra l'ultima sessione
+        // salvata anche a player fermo; senza nessuna sessione mostra lo
+        // stato idle con logo + suggerimento.
+        val hasSession = !prefs.getString(KEY_TITLE, null).isNullOrEmpty()
+        val title = if (hasSession) {
+            prefs.getString(KEY_TITLE, null) ?: ""
+        } else {
+            appContext.getString(R.string.widget_idle_hint)
+        }
+        val artist = if (hasSession) prefs.getString(KEY_ARTIST, null) ?: "" else ""
         val thumbUrl = prefs.getString(KEY_THUMB, null)
-        val isPlaying = hasTrack && prefs.getBoolean(KEY_IS_PLAYING, false)
+        val isPlaying = hasSession && prefs.getBoolean(KEY_IS_PLAYING, false)
+        val durationMs = prefs.getLong(KEY_DURATION, 0L)
+        val progressMs = prefs.getLong(KEY_PROGRESS, 0L)
 
         for (id in ids) {
             val layout = layoutForWidget(appContext, manager, id)
-            val views = buildViews(appContext, layout, title, artist, isPlaying, hasTrack)
+            val views = buildViews(
+                appContext, layout, title, artist, isPlaying,
+                hasSession, durationMs, progressMs
+            )
             // Testo/pulsanti pubblicati subito (sincrono): il widget non deve
             // restare sull'anteprima di default in attesa della rete.
             manager.updateAppWidget(id, views)
@@ -110,6 +148,10 @@ object WidgetSync {
     /**
      * Costruisce i RemoteViews sul [layout] passato, popolando tutti i
      * `@+id/widget_*` condivisi dai due layout.
+     *
+     * @param hasSession true se esiste una sessione salvata da mostrare
+     *                   (anche in pausa); false → aspetto idle con logo.
+     * @param durationMs 0 per le radio live (barra di avanzamento nascosta).
      */
     private fun buildViews(
         context: Context,
@@ -117,18 +159,40 @@ object WidgetSync {
         title: String,
         artist: String,
         isPlaying: Boolean,
-        hasTrack: Boolean
+        hasSession: Boolean,
+        durationMs: Long,
+        progressMs: Long
     ): RemoteViews {
         val views = RemoteViews(context.packageName, layout).apply {
             setTextViewText(R.id.widget_title, title)
             setTextViewText(R.id.widget_artist, artist)
-            // Se non c'è un brano, il tasto play è disabilitato e mostra "play"
-            // (che è lo stato corretto per far partire la riproduzione).
+            // Il tasto play mostra la freccia quando è in pausa/idle e la
+            // barra di pausa quando riproduce: da idle, al tap, la coda
+            // salvata riparte (PlayerManager.resumeLastSession).
             setImageViewResource(
                 R.id.widget_btn_play,
                 if (isPlaying) R.drawable.widget_ctrl_pause else R.drawable.widget_ctrl_play
             )
-            setViewVisibility(R.id.widget_thumb, if (hasTrack) android.view.View.VISIBLE else android.view.View.INVISIBLE)
+            // Miniatura: copertina con sessione; logo Aura nello stato idle.
+            setViewVisibility(
+                R.id.widget_thumb,
+                if (hasSession) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            )
+            if (!hasSession) {
+                setImageViewResource(R.id.widget_thumb, R.drawable.ic_launcher_foreground)
+            }
+
+            // Barra di avanzamento: visibile solo se la durata è nota
+            // (le radio HTTP live hanno durationMs <= 0) e c'è una sessione.
+            val showProgress = hasSession && durationMs > 0
+            setViewVisibility(R.id.widget_progress, if (showProgress) android.view.View.VISIBLE else android.view.View.INVISIBLE)
+            if (showProgress) {
+                val max = durationMs.toInt().coerceAtLeast(1)
+                val progress = progressMs.toInt().coerceIn(0, max)
+                // RemoteViews: progress via setInt (metodo "setProgress"/"setMax").
+                setInt(R.id.widget_progress, "setMax", max)
+                setInt(R.id.widget_progress, "setProgress", progress)
+            }
 
             setOnClickPendingIntent(R.id.widget_btn_play, controlIntent(context, AuraWidgetControlReceiver.ACTION_PLAY_PAUSE))
 
@@ -153,6 +217,9 @@ object WidgetSync {
             )
             setOnClickPendingIntent(R.id.widget_thumb, openApp)
             setOnClickPendingIntent(R.id.widget_title, openApp)
+            // Toccare la barra apre l'app (il seek dal widget non è
+            // possibile con RemoteViews): comportamento coerente.
+            setOnClickPendingIntent(R.id.widget_progress, openApp)
         }
         return views
     }
@@ -204,8 +271,8 @@ object WidgetSync {
                     manager.updateAppWidget(widgetId, views)
                 }
             } catch (_: Exception) {
-                // Nessun thumbnail scaricabile: il widget mantiene il placeholder
-                // di default già mostrato insieme al testo.
+                // Nessun thumbnail scaricabile: il widget mantiene il
+                // placeholder (o il logo nello stato idle) già mostrato.
             }
         }
     }

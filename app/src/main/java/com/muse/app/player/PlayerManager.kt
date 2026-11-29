@@ -381,6 +381,9 @@ class PlayerManager(
                         val newPlaylist = state.playlist + scored
                         _playerState.update { it.copy(playlist = newPlaylist) }
                         Log.d("MuseRadio", "Aggiunti ${scored.size} brani alla coda (tot: ${newPlaylist.size})")
+                        // Il refill ha cambiato la coda: aggiorna lo snapshot per la
+                        // ripresa da idle dal widget.
+                        saveQueueSnapshot()
                     }
                 }
             } catch (e: Exception) {
@@ -616,6 +619,9 @@ class PlayerManager(
             generateRadioQueue(track.id, playlist, appendTracks = false)
             maybeRefillQueue()
         }
+        // Snapshot della coda per la ripresa da idle dal widget (i refill radio
+        // successivi la aggiornano in generateRadioQueue).
+        saveQueueSnapshot()
 
         // === CAST: Se c'è una sessione Google Cast attiva, delega il playback a CastManager ===
         if (CastManager.isCasting.value) {
@@ -949,6 +955,77 @@ class PlayerManager(
                 exoPlayer.play()
             }
         }
+    }
+
+    // ─── Snapshot coda per il ripristino da idle (widget home screen) ───────
+    // La coda viene serializzata in JSON (Gson) su un file prefs dedicato:
+    // al tap play del widget con player fermo, [resumeLastSession] riparte
+    // dall'ultimo brano/posizione salvati, come fa il widget di Spotify.
+
+    /** Salva una finestra di max [SNAPSHOT_MAX_TRACKS] brani centrata sul brano
+     *  corrente (priorità ai successivi) in `aura_queue_snapshot`. */
+    fun saveQueueSnapshot() {
+        val state = _playerState.value
+        val playlist = state.playlist
+        if (playlist.isEmpty() || state.currentTrack == null) return
+        val idx = state.currentIndex.coerceIn(0, playlist.size - 1)
+        val aheadCount = minOf(SNAPSHOT_AHEAD, playlist.size - 1 - idx)
+        val behindCount = (SNAPSHOT_MAX_TRACKS - 1 - aheadCount).coerceAtLeast(0)
+        val start = (idx - behindCount).coerceAtLeast(0)
+        val end = (start + SNAPSHOT_MAX_TRACKS).coerceAtMost(playlist.size)
+        val window = playlist.subList(start, end).map {
+            TrackLite(it.id, it.title, it.artist, it.thumbnailUrl, it.durationMs)
+        }
+        val snapshot = QueueSnapshot(window, idx - start, state.positionMs)
+        runCatching {
+            context.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_SNAPSHOT, QueueSnapshot.toJson(snapshot))
+                .apply()
+        }.onFailure { Log.w("PlayerManager", "Errore salvataggio snapshot coda: ${it.message}") }
+    }
+
+    /**
+     * Riavvia o riprende la sessione dal widget (tasto play a player fermo).
+     * Se c'è una sessione attiva si comporta come play/pausa (delega al Cast);
+     * se il player è idle ripristina l'ultima coda in pausa dallo snapshot.
+     * Snapshot assente o corrotto → no-op pulito.
+     */
+    fun resumeLastSession() {
+        scope.launch(Dispatchers.Main) {
+            val state = _playerState.value
+            if (state.currentTrack != null) {
+                togglePlayPause()
+                return@launch
+            }
+            val raw = context.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_SNAPSHOT, null)
+            val snapshot = QueueSnapshot.fromJson(raw) ?: run {
+                Log.w("PlayerManager", "Ripresa da idle: snapshot assente o corrotto")
+                return@launch
+            }
+            val queue = snapshot.tracks.map { it.toTrack() }
+            if (queue.isEmpty()) return@launch
+            val pos = snapshot.index.coerceIn(0, queue.size - 1)
+            Log.d("PlayerManager", "Ripresa da idle: '${queue[pos].title}' @ ${snapshot.positionMs}ms")
+            playTrack(queue[pos], queue, snapshot.positionMs)
+        }
+    }
+
+    private fun TrackLite.toTrack() = Track(
+        id = id,
+        title = title,
+        artist = artist,
+        thumbnailUrl = thumbnailUrl,
+        durationMs = durationMs
+    )
+
+    companion object {
+        private const val SNAPSHOT_PREFS = "aura_queue_snapshot"
+        private const val KEY_SNAPSHOT = "queue"
+        /** Massimi brani salvati nello snapshot, centrati sul corrente (5 in avanti). */
+        private const val SNAPSHOT_MAX_TRACKS = 8
+        private const val SNAPSHOT_AHEAD = 5
     }
 
     /**

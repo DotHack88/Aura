@@ -95,5 +95,18 @@
                 android:src="@drawable/widget_ctrl_next"
                 android:contentDescription="@string/widget_next" />
         </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/widget_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="8dp"
+            android:max="100"
+            android:progress="0"
+            android:indeterminate="false"
+            android:progressDrawable="@drawable/widget_progress"
+            android:contentDescription="@string/widget_progress"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>
