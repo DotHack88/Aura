@@ -10,10 +10,14 @@ import coil.request.SuccessResult
 import com.muse.app.MainActivity
 import com.muse.app.R
 import com.muse.app.domain.model.PlayerState
+import com.muse.app.player.PlayerManager
+import com.muse.app.player.QueueSnapshot
+import com.muse.app.player.TrackLite
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Provider dei widget Aura in due dimensioni:
@@ -56,6 +60,15 @@ object WidgetSync {
 
     /** Granularità del progresso nel widget: refresh a ogni salto di 15 s. */
     const val PROGRESS_STEP_MS = 15_000L
+
+    /** Copertine "up next" mostrate nella riga inferiore del widget 4x2. */
+    private const val UPNEXT_COUNT = 5
+
+    /** Id delle ImageView "up next" nel layout large (in ordine 0..4). */
+    private val UPNEXT_IDS = listOf(
+        R.id.widget_upnext_0, R.id.widget_upnext_1, R.id.widget_upnext_2,
+        R.id.widget_upnext_3, R.id.widget_upnext_4
+    )
 
     /** Da chiamare a ogni variazione rilevante dello stato del player (throttled internamente). */
     fun onStateChanged(appContext: Context, state: PlayerState) {
@@ -126,16 +139,22 @@ object WidgetSync {
         val durationMs = prefs.getLong(KEY_DURATION, 0L)
         val progressMs = prefs.getLong(KEY_PROGRESS, 0L)
 
+        // Riga "Up Next" (solo 4x2): i prossimi brani dalla coda salvata da
+        // PlayerManager.saveQueueSnapshot. Invariante condivisa: qui leggiamo
+        // lo stesso snapshot che la ripresa da idle usa come fonte di verità.
+        val upNext = readUpNextQueue(appContext)
+
         for (id in ids) {
             val layout = layoutForWidget(appContext, manager, id)
             val views = buildViews(
                 appContext, layout, title, artist, isPlaying,
-                hasSession, durationMs, progressMs
+                hasSession, durationMs, progressMs, upNext
             )
             // Testo/pulsanti pubblicati subito (sincrono): il widget non deve
             // restare sull'anteprima di default in attesa della rete.
             manager.updateAppWidget(id, views)
-            refreshThumbnail(appContext, views, thumbUrl, manager, id)
+            val targets = buildThumbnailTargets(layout, hasSession, thumbUrl, upNext)
+            refreshThumbnails(appContext, views, targets, manager, id)
         }
     }
 
@@ -166,7 +185,8 @@ object WidgetSync {
         isPlaying: Boolean,
         hasSession: Boolean,
         durationMs: Long,
-        progressMs: Long
+        progressMs: Long,
+        upNext: List<TrackLite>
     ): RemoteViews {
         val views = RemoteViews(context.packageName, layout).apply {
             setTextViewText(R.id.widget_title, title)
@@ -199,6 +219,17 @@ object WidgetSync {
                 setInt(R.id.widget_progress, "setProgress", progress)
             }
 
+            // Riga "Up Next": presente solo nel layout large e solo se c'è
+            // effettivamente una coda da mostrare. Le copertine vere arrivano
+            // asincrono via refreshThumbnails; qui gestiamo la visibilità.
+            if (layout == R.layout.widget_music_large) {
+                val showUpNext = upNext.isNotEmpty()
+                setViewVisibility(
+                    R.id.widget_upnext_row,
+                    if (showUpNext) android.view.View.VISIBLE else android.view.View.GONE
+                )
+            }
+
             setOnClickPendingIntent(R.id.widget_btn_play, controlIntent(context, AuraWidgetControlReceiver.ACTION_PLAY_PAUSE))
 
             // Il 4x1 non ha il tasto "precedente": se presente (layout large), collegalo.
@@ -222,63 +253,124 @@ object WidgetSync {
             )
             setOnClickPendingIntent(R.id.widget_thumb, openApp)
             setOnClickPendingIntent(R.id.widget_title, openApp)
-            // Toccare la barra apre l'app (il seek dal widget non è
-            // possibile con RemoteViews): comportamento coerente.
+            // Toccare la barra o le copertine "up next" apre l'app (il seek e
+            // lo skip da RemoteViews non sono possibili): comportamento coerente.
             setOnClickPendingIntent(R.id.widget_progress, openApp)
+            if (layout == R.layout.widget_music_large) {
+                UPNEXT_IDS.forEach { setOnClickPendingIntent(it, openApp) }
+            }
         }
         return views
     }
 
     /**
-     * Scarica la copertina in background via Coil e pubblica un **secondo**
-     * aggiornamento con il bitmap (il testo è già stato pubblicato in modo
-     * sincrono dal chiamante). La bitmap va copiata in forma mutable,
-     * requisito di [RemoteViews.setImageViewBitmap].
+     * Legge i prossimi [UPNEXT_COUNT] brani dalla coda salvata da
+     * [PlayerManager.saveQueueSnapshot] (stesso snapshot usato per la ripresa
+     * da idle). Ritorna una lista (possibilmente vuota) di [TrackLite], già
+     * limitata ai "prossimi" rispetto all'indice corrente.
+     *
+     * Fonte di verità unica: i nomi di file/chave di prefs vengono da
+     * [PlayerManager], così se lo snapshot cambia nome non serve toccare qui.
      */
-    private fun refreshThumbnail(
+    private fun readUpNextQueue(context: Context): List<TrackLite> {
+        val raw = context
+            .getSharedPreferences(PlayerManager.SNAPSHOT_PREFS, Context.MODE_PRIVATE)
+            .getString(PlayerManager.KEY_SNAPSHOT, null)
+        val snapshot = QueueSnapshot.fromJson(raw) ?: return emptyList()
+        if (snapshot.tracks.isEmpty()) return emptyList()
+        val start = snapshot.index.coerceIn(0, snapshot.tracks.size - 1) + 1
+        return snapshot.tracks
+            .subList(start, (start + UPNEXT_COUNT).coerceAtMost(snapshot.tracks.size))
+            .filter { it.thumbnailUrl.isNotEmpty() }
+            .take(UPNEXT_COUNT)
+    }
+
+    /**
+     * Costruisce l'insieme di (id ImageView, url) da caricare per una istanza:
+     * la copertina principale (solo se c'è sessione) più le copertine up-next
+     * del layout large (mappate in ordine su [UPNEXT_IDS]).
+     */
+    private fun buildThumbnailTargets(
+        layout: Int,
+        hasSession: Boolean,
+        thumbUrl: String?,
+        upNext: List<TrackLite>
+    ): List<Pair<Int, String>> {
+        val targets = mutableListOf<Pair<Int, String>>()
+        if (hasSession && !thumbUrl.isNullOrEmpty()) {
+            targets += R.id.widget_thumb to thumbUrl
+        }
+        if (layout == R.layout.widget_music_large) {
+            upNext.forEachIndexed { i, track ->
+                targets += UPNEXT_IDS[i] to track.thumbnailUrl
+            }
+        }
+        return targets
+    }
+
+    /**
+     * Scarica le copertine in background via Coil (una per target) e pubblica
+     * **un solo** aggiornamento finale con tutti i bitmap arrivati. Non si
+     * fanno N publish concorrenti sullo stesso RemoteViews (non è thread-safe).
+     * La bitmap va copiata in forma mutable, requisito di
+     * [RemoteViews.setImageViewBitmap].
+     */
+    private fun refreshThumbnails(
         context: Context,
         views: RemoteViews,
-        thumbUrl: String?,
+        targets: List<Pair<Int, String>>,
         manager: AppWidgetManager,
         widgetId: Int
     ) {
-        if (thumbUrl.isNullOrEmpty()) return
+        if (targets.isEmpty()) return
+        val appContext = context.applicationContext
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         scope.launch {
-            try {
-                val request = ImageRequest.Builder(context)
-                    .data(thumbUrl)
-                    .size(320, 320)
-                    .allowHardware(false)
-                    .build()
-                val result = Coil.imageLoader(context).execute(request)
-                if (result is SuccessResult) {
-                    val source = result.drawable
-                    val bitmap = if (source is android.graphics.drawable.BitmapDrawable) {
-                        source.bitmap
-                    } else {
-                        android.graphics.Bitmap.createBitmap(
-                            source.intrinsicWidth.coerceAtLeast(1),
-                            source.intrinsicHeight.coerceAtLeast(1),
-                            android.graphics.Bitmap.Config.ARGB_8888
-                        ).also { b ->
-                            val canvas = android.graphics.Canvas(b)
-                            source.setBounds(0, 0, canvas.width, canvas.height)
-                            source.draw(canvas)
-                        }
-                    }
-                    val mutable = if (bitmap.isMutable) {
-                        bitmap
-                    } else {
-                        bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
-                    }
-                    views.setImageViewBitmap(R.id.widget_thumb, mutable)
-                    manager.updateAppWidget(widgetId, views)
-                }
-            } catch (_: Exception) {
-                // Nessun thumbnail scaricabile: il widget mantiene il
-                // placeholder (o il logo nello stato idle) già mostrato.
+            val bitmaps = withContext(Dispatchers.IO) {
+                targets
+                    .map { (viewId, url) -> viewId to loadThumbnail(appContext, url) }
+                    .filter { it.second != null }
+                    .associate { (viewId, bitmap) -> viewId to bitmap!! }
             }
+            if (bitmaps.isNotEmpty()) {
+                bitmaps.forEach { (viewId, bitmap) -> views.setImageViewBitmap(viewId, bitmap) }
+                manager.updateAppWidget(widgetId, views)
+            }
+        }
+    }
+
+    /** Ritorna un bitmap mutable per [url], oppure null se non scaricabile. */
+    private suspend fun loadThumbnail(
+        context: Context,
+        url: String
+    ): android.graphics.Bitmap? {
+        return try {
+            val request = ImageRequest.Builder(context)
+                .data(url)
+                .size(320, 320)
+                .allowHardware(false)
+                .build()
+            val result = Coil.imageLoader(context).execute(request)
+            if (result is SuccessResult) {
+                val source = result.drawable
+                val bitmap = if (source is android.graphics.drawable.BitmapDrawable) {
+                    source.bitmap
+                } else {
+                    android.graphics.Bitmap.createBitmap(
+                        source.intrinsicWidth.coerceAtLeast(1),
+                        source.intrinsicHeight.coerceAtLeast(1),
+                        android.graphics.Bitmap.Config.ARGB_8888
+                    ).also { b ->
+                        val canvas = android.graphics.Canvas(b)
+                        source.setBounds(0, 0, canvas.width, canvas.height)
+                        source.draw(canvas)
+                    }
+                }
+                if (bitmap.isMutable) bitmap else bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+            } else null
+        } catch (_: Exception) {
+            // Nessun thumbnail scaricabile: il widget mantiene il placeholder.
+            null
         }
     }
 

@@ -108,5 +108,85 @@
             android:progressDrawable="@drawable/widget_progress"
             android:contentDescription="@string/widget_progress"
             android:visibility="gone" />
+
+        <!-- Riga "Up Next" stile Spotify: 5 copertine dei prossimi brani. -->
+        <LinearLayout
+            android:id="@+id/widget_upnext_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Up Next"
+                android:textColor="@color/widget_text_sub"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingBottom="6dp"
+                android:contentDescription="@null" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:orientation="horizontal"
+                android:baselineAligned="false">
+
+                <ImageView
+                    android:id="@+id/widget_upnext_0"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:scaleType="centerCrop"
+                    android:background="@drawable/widget_upnext_placeholder"
+                    android:contentDescription="@string/widget_upnext_cd" />
+
+                <ImageView
+                    android:id="@+id/widget_upnext_1"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:scaleType="centerCrop"
+                    android:background="@drawable/widget_upnext_placeholder"
+                    android:contentDescription="@string/widget_upnext_cd" />
+
+                <ImageView
+                    android:id="@+id/widget_upnext_2"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:scaleType="centerCrop"
+                    android:background="@drawable/widget_upnext_placeholder"
+                    android:contentDescription="@string/widget_upnext_cd" />
+
+                <ImageView
+                    android:id="@+id/widget_upnext_3"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:scaleType="centerCrop"
+                    android:background="@drawable/widget_upnext_placeholder"
+                    android:contentDescription="@string/widget_upnext_cd" />
+
+                <ImageView
+                    android:id="@+id/widget_upnext_4"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:scaleType="centerCrop"
+                    android:background="@drawable/widget_upnext_placeholder"
+                    android:contentDescription="@string/widget_upnext_cd" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

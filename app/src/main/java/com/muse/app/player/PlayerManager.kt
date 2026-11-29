@@ -1021,8 +1021,9 @@ class PlayerManager(
     )
 
     companion object {
-        private const val SNAPSHOT_PREFS = "aura_queue_snapshot"
-        private const val KEY_SNAPSHOT = "queue"
+        // Pubblica (usata anche da WidgetSync per la riga "up next" del widget).
+        const val SNAPSHOT_PREFS = "aura_queue_snapshot"
+        const val KEY_SNAPSHOT = "queue"
         /** Massimi brani salvati nello snapshot, centrati sul corrente (5 in avanti). */
         private const val SNAPSHOT_MAX_TRACKS = 8
         private const val SNAPSHOT_AHEAD = 5

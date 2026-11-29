@@ -13,4 +13,5 @@
     <string name="widget_pause">Pausa</string>
     <string name="widget_prev">Brano precedente</string>
     <string name="widget_next">Brano successivo</string>
+    <string name="widget_upnext_cd">Brani in arrivo</string>
 </resources>
