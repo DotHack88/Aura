@@ -68,10 +68,15 @@ object WidgetSync {
             // ripristinato): non azzerare la sessione salvata. Se ne esiste
             // una, rimarcarla in pausa e rinfrescare i widget — il tasto
             // play la riprende via PlayerManager.resumeLastSession().
-            if (prefs.getString(KEY_TITLE, null).isNullOrEmpty()) return
-            if (prefs.getBoolean(KEY_IS_PLAYING, false)) {
+            // Firma "idle|hasSession": evita refresh continui quando solo
+            // isLoading/pietre dello stato muteano mentre nessun brano è attivo.
+            val hasSaved = !prefs.getString(KEY_TITLE, null).isNullOrEmpty()
+            val idleSig = "idle|$hasSaved"
+            if (prefs.getString(KEY_SIG, null) == idleSig) return
+            if (hasSaved && prefs.getBoolean(KEY_IS_PLAYING, false)) {
                 prefs.edit().putBoolean(KEY_IS_PLAYING, false).apply()
             }
+            prefs.edit().putString(KEY_SIG, idleSig).apply()
             refreshWidgets(context)
             return
         }
