@@ -53,6 +53,10 @@ fun ProfileScreen(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         isSigningIn = false
+        // Annullamento esplicito dell'utente: nessun errore visibile (spec: cancel = silenzio)
+        if (result.resultCode == GoogleSignHelper.RESULT_CANCELED) {
+            return@rememberLauncherForActivityResult
+        }
         val data = result.data
         if (data == null) {
             val msg = GoogleSignHelper.resultMessage(result.resultCode, hasAccount = false)
@@ -66,22 +70,18 @@ fun ProfileScreen(
                     errorMessage = "Google non ha restituito un ID token: riprova."
                     return@addOnSuccessListener
                 }
-                val msg = GoogleSignHelper.resultMessage(result.resultCode, hasAccount = true)
-                if (msg != null) {
-                    errorMessage = msg
-                    return@addOnSuccessListener
-                }
                 coroutineScope.launch {
                     try {
                         currentUser = GoogleSignHelper.completeFbAuth(idToken)
                     } catch (e: Exception) {
-                        errorMessage = "Errore nel login: ${e.message}"
+                        errorMessage = "Errore nel login con Google: riprova."
                     }
                 }
             }
-            .addOnFailureListener { e ->
+            .addOnFailureListener {
+                // Dopo la guard cancel, un failure è un errore vero (rete, developer, …)
                 val msg = GoogleSignHelper.resultMessage(result.resultCode, hasAccount = false)
-                errorMessage = msg ?: "Errore nel login Google: ${e.message}"
+                errorMessage = msg ?: "Errore nel login con Google: riprova."
             }
     }
 
