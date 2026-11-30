@@ -107,6 +107,9 @@ dependencies {
     implementation(libs.androidx.ui.text.google.fonts)
     debugImplementation(libs.androidx.ui.tooling)
 
+    // Unit test (logica pura su JVM)
+    testImplementation(libs.junit)
+
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
