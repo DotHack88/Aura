@@ -167,6 +167,10 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
 }
 
+// Firestore richiede com.google.protobuf:protobuf-javalite a runtime (ByteString),
+// che collide con i well-known types ridondanti di com.google.firebase:protolite-well-known-types
+// (pull transitivo via firebase-database-collection/BOM). Si esclude il ridondante,
+// NON protobuf-javalite (escludere quest'ultimo causava crash NoClassDefFoundError su WriteStream).
 configurations.all {
-    exclude(group = "com.google.protobuf", module = "protobuf-javalite")
+    exclude(group = "com.google.firebase", module = "protolite-well-known-types")
 }
