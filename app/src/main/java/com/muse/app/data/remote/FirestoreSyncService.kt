@@ -50,8 +50,13 @@ class FirestoreSyncService(
                 "id" to track.id,
                 "title" to track.title,
                 "artist" to track.artist,
+                // write-web (Android + legacy)
                 "thumbnailUrl" to track.thumbnailUrl,
                 "durationMs" to track.durationMs,
+                // render-web (la web usa thumbnail/duration/durationText)
+                "thumbnail" to track.thumbnailUrl,
+                "duration" to track.durationMs,
+                "durationText" to GoogleSignHelper.formatDurationText(track.durationMs),
                 "timestamp" to System.currentTimeMillis()
             )
             favRef.set(data).await()
@@ -89,8 +94,13 @@ class FirestoreSyncService(
             "id" to track.id,
             "title" to track.title,
             "artist" to track.artist,
+            // write-web
             "thumbnailUrl" to track.thumbnailUrl,
             "durationMs" to track.durationMs,
+            // render-web
+            "thumbnail" to track.thumbnailUrl,
+            "duration" to track.durationMs,
+            "durationText" to GoogleSignHelper.formatDurationText(track.durationMs),
             "addedAt" to System.currentTimeMillis()
         )
         firestore.collection("users").document(uid)
@@ -117,12 +127,14 @@ class FirestoreSyncService(
             .await()
 
         return result.documents.mapNotNull { doc ->
+            if (doc.getBoolean("deleted") == true) return@mapNotNull null  // flag read-side web
             val id = doc.getString("id") ?: return@mapNotNull null
             val title = doc.getString("title") ?: ""
             val artist = doc.getString("artist") ?: ""
-            val thumbnailUrl = doc.getString("thumbnailUrl") ?: ""
-            val durationMs = doc.getLong("durationMs") ?: 0L
-            
+            // coalesce: render-web → write-web
+            val thumbnailUrl = doc.getString("thumbnail") ?: doc.getString("thumbnailUrl") ?: ""
+            val durationMs = doc.getLong("duration") ?: doc.getLong("durationMs") ?: 0L
+
             Track(
                 id = id,
                 title = title,
@@ -161,9 +173,10 @@ class FirestoreSyncService(
             val id = doc.getString("id") ?: return@mapNotNull null
             val title = doc.getString("title") ?: ""
             val artist = doc.getString("artist") ?: ""
-            val thumbnailUrl = doc.getString("thumbnailUrl") ?: ""
-            val durationMs = doc.getLong("durationMs") ?: 0L
-            
+            // coalesce: render-web → write-web
+            val thumbnailUrl = doc.getString("thumbnail") ?: doc.getString("thumbnailUrl") ?: ""
+            val durationMs = doc.getLong("duration") ?: doc.getLong("durationMs") ?: 0L
+
             Track(
                 id = id,
                 title = title,
