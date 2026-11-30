@@ -110,5 +110,14 @@
 -keep class kotlinx.coroutines.** { *; }
 -dontwarn kotlinx.coroutines.**
 
-# ── Protobuf (escluso via configurations.all) ───────────────
+# ── Protobuf / Firestore well-known types ────────────────────
+# Manteniamo com.google.protobuf:protobuf-javalite (ByteString, richiesto a runtime
+# da Firestore WriteStream) ed escludiamo com.google.firebase:protolite-well-known-types
+# per evitare il duplicato delle classi com.google.protobuf.*.
+# I pacchetti com.google.rpc / com.google.type (solo in protolite) sono riferiti dai
+# model com.google.firestore.v1 (geo-point / rpc-status, non usati dal nostro sync):
+# li silenziamo per R8.
 -dontwarn com.google.protobuf.**
+-dontwarn com.google.rpc.Status
+-dontwarn com.google.type.LatLng
+-dontwarn com.google.type.LatLng$Builder
