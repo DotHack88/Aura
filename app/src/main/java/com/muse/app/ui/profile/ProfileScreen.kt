@@ -32,7 +32,6 @@ import com.muse.app.data.remote.FirestoreSyncService
 import com.muse.app.data.remote.GoogleSignHelper
 import com.muse.app.ui.components.MuseThumbnail
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
 @Composable
 fun ProfileScreen(
