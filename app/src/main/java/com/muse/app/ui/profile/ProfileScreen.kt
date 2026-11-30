@@ -1,10 +1,13 @@
 package com.muse.app.ui.profile
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
@@ -15,17 +18,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
+import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.firebase.auth.FirebaseAuth
 import com.muse.app.data.remote.FirestoreSyncService
+import com.muse.app.data.remote.GoogleSignHelper
 import com.muse.app.ui.components.MuseThumbnail
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun ProfileScreen(
@@ -37,13 +44,48 @@ fun ProfileScreen(
     val auth = remember { FirebaseAuth.getInstance() }
     var currentUser by remember { mutableStateOf(auth.currentUser) }
 
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var isRegisterMode by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var syncInfo by remember { mutableStateOf<String?>(null) }
+    var isSigningIn by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val googleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        isSigningIn = false
+        val data = result.data
+        if (data == null) {
+            val msg = GoogleSignHelper.resultMessage(result.resultCode, hasAccount = false)
+            msg?.let { errorMessage = it }
+            return@rememberLauncherForActivityResult
+        }
+        GoogleSignIn.getSignedInAccountFromIntent(data)
+            .addOnSuccessListener { account ->
+                val idToken = account?.idToken
+                if (idToken.isNullOrBlank()) {
+                    errorMessage = "Google non ha restituito un ID token: riprova."
+                    return@addOnSuccessListener
+                }
+                val msg = GoogleSignHelper.resultMessage(result.resultCode, hasAccount = true)
+                if (msg != null) {
+                    errorMessage = msg
+                    return@addOnSuccessListener
+                }
+                coroutineScope.launch {
+                    try {
+                        currentUser = GoogleSignHelper.completeFbAuth(idToken)
+                    } catch (e: Exception) {
+                        errorMessage = "Errore nel login: ${e.message}"
+                    }
+                }
+            }
+            .addOnFailureListener { e ->
+                val msg = GoogleSignHelper.resultMessage(result.resultCode, hasAccount = false)
+                errorMessage = msg ?: "Errore nel login Google: ${e.message}"
+            }
+    }
+
     val topPlayedTracks by musicRepository.getTopPlayedTracks(10).collectAsState(initial = emptyList<com.muse.app.domain.model.Track>())
 
     LaunchedEffect(currentUser) {
@@ -194,7 +236,7 @@ fun ProfileScreen(
             }
 
         } else {
-            // Form di Accesso / Registrazione
+            // Login Google (progetto canone aura-452ee)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -205,73 +247,53 @@ fun ProfileScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (isRegisterMode) "Crea un Account Muse" else "Accedi a Muse",
+                        text = "Accedi a Muse",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = { Text("Email") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Accedi con il tuo account Google per avere gli stessi preferiti e playlist della web su ogni dispositivo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("Password") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-
-                    errorMessage?.let {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
 
                     Spacer(modifier = Modifier.height(20.dp))
 
                     Button(
                         onClick = {
-                            if (email.isNotBlank() && password.isNotBlank()) {
-                                errorMessage = null
-                                if (isRegisterMode) {
-                                    auth.createUserWithEmailAndPassword(email.trim(), password)
-                                        .addOnSuccessListener {
-                                            currentUser = auth.currentUser
-                                        }
-                                        .addOnFailureListener {
-                                            errorMessage = it.localizedMessage ?: "Errore nella registrazione"
-                                        }
-                                } else {
-                                    auth.signInWithEmailAndPassword(email.trim(), password)
-                                        .addOnSuccessListener {
-                                            currentUser = auth.currentUser
-                                        }
-                                        .addOnFailureListener {
-                                            errorMessage = it.localizedMessage ?: "Errore nell'accesso"
-                                        }
-                                }
-                            }
+                            errorMessage = null
+                            isSigningIn = true
+                            val options = GoogleSignHelper.buildOptions(context)
+                            val client = GoogleSignIn.getClient(context, options)
+                            googleLauncher.launch(client.signInIntent)
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        enabled = !isSigningIn,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color.Black,
+                            disabledContainerColor = Color.White.copy(alpha = 0.5f),
+                            disabledContentColor = Color.Black.copy(alpha = 0.5f)
+                        )
                     ) {
-                        Text(if (isRegisterMode) "Registrati" else "Accedi")
+                        if (isSigningIn) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.Black,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.AccountCircle, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text("Accedi con Google")
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    TextButton(onClick = { isRegisterMode = !isRegisterMode }) {
-                        Text(
-                            if (isRegisterMode) "Hai già un account? Accedi"
-                            else "Non hai un account? Registrati"
-                        )
+                    errorMessage?.let {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     }
                 }
             }
