@@ -111,12 +111,15 @@
 -dontwarn kotlinx.coroutines.**
 
 # ── Protobuf / Firestore well-known types ────────────────────
-# Manteniamo com.google.protobuf:protobuf-javalite (ByteString, richiesto a runtime
-# da Firestore WriteStream) ed escludiamo com.google.firebase:protolite-well-known-types
-# per evitare il duplicato delle classi com.google.protobuf.*.
-# I pacchetti com.google.rpc / com.google.type (solo in protolite) sono riferiti dai
-# model com.google.firestore.v1 (geo-point / rpc-status, non usati dal nostro sync):
-# li silenziamo per R8.
+# Firestore a runtime serve SOGLI due insiemi complementari di classi:
+#   - com.google.protobuf:protobuf-javalite (ByteString, WriteStream.<clinit>)
+#   - i tipi well-known com.google.type (LatLng) / com.google.rpc (Status),
+#     referiti dai model com.google.firestore.v1
+# I tipi type/rpc arrivano dal jar "stripped" di protolite-well-known-types
+# (task stripProtoliteWellKnownTypes in app/build.gradle.kts): è l'aar Firebase
+# con com/google/protobuf/* rimosso per evitare il duplicato delle 101 classi
+# DescriptorProtos* (identiche) rispetto a protobuf-javalite.
+# -dontwarn: silenziano solo warning di build; le classi esistono a runtime.
 -dontwarn com.google.protobuf.**
 -dontwarn com.google.rpc.Status
 -dontwarn com.google.type.LatLng

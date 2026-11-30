@@ -1,3 +1,7 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -90,12 +94,100 @@ android {
     }
 }
 
+// ────────────────────────────────────────────────────────────────
+// FIX CRASH #2 — gestione dual-artifact protobuf
+// A runtime Firestore serve SOGLI:
+//   - com.google.protobuf:protobuf-javalite  (ByteString, WriteStream.<clinit>)
+//   - com.google.firebase:protolite-well-known-types (com.google.type.LatLng,
+//     com.google.rpc.Status)
+// Gli unici 101 classi in sovrapposizione (com.google.protobuf.DescriptorProtos*)
+// sono identici (stesso schema generato): DEX first-wins è sicuro, ma AGP
+// checkDuplicateClasses fallisce se entrambi gli aar sono presenti interi.
+// Soluzione: escludere protolite da tutte le configurazioni (viene trascinato
+// in transitorio dal Firebase BOM), scaricarlo con una detached configuration
+// e rimuovere gli entry com/google/protobuf/* dal suo classes.jar; il jar
+// risultante (solo classi type/rpc) entra come dipendenza files() pulita.
+// ────────────────────────────────────────────────────────────────
+
+// 1. Configurazione detached: risolve solo l'aar, senza toccare le
+//    classpath normali del progetto.
+val protoliteSource = configurations.detachedConfiguration(
+    project.dependencies.create("com.google.firebase:protolite-well-known-types:18.0.0")
+)
+
+// 2. Esclude protolite da tutte le configurazioni normali. La guard per
+//    protoliteSource mantiene la detached configuration funzionante (download).
+configurations.configureEach {
+    if (this !== protoliteSource) {
+        exclude(group = "com.google.firebase", module = "protolite-well-known-types")
+    }
+}
+
+// 3. Output: jar con SOLO classi com.google.type / com.google.rpc
+//    (com.google.protobuf.* rimosso — lo fornisce protobuf-javalite).
+val protoliteOutputJar = layout.buildDirectory.file(
+    "protolite-stripped/protolite-well-known-types-stripped.jar"
+)
+
+// 4. Task: estrae le classi dall'aar e le rimpacchetta senza protobuf/*.
+tasks.register("stripProtoliteWellKnownTypes") {
+    inputs.files(protoliteSource)
+    outputs.file(protoliteOutputJar)
+    doLast {
+        val artifact = protoliteSource.resolve().firstOrNull()
+            ?: throw org.gradle.api.GradleException("protolite-well-known-types non risolto")
+
+        // Dagli aar estrae classes.jar in un file temporaneo; i jar si usano così come sono.
+        val classesSrc = when {
+            artifact.name.endsWith(".aar") -> {
+                val tmp = layout.buildDirectory.file("protolite-stripped/classes-extracted.jar").get().asFile
+                ZipFile(artifact).use { aar ->
+                    val entry = aar.getEntry("classes.jar")
+                        ?: throw org.gradle.api.GradleException("classes.jar assente in ${artifact.name}")
+                    aar.getInputStream(entry).use { input ->
+                        tmp.outputStream().use { input.copyTo(it) }
+                    }
+                }
+                tmp
+            }
+            else -> artifact
+        }
+
+        val outFile = protoliteOutputJar.get().asFile
+        outFile.parentFile.mkdirs()
+
+        ZipFile(classesSrc).use { inZip ->
+            ZipOutputStream(outFile.outputStream()).use { outZip ->
+                val it = inZip.entries()
+                while (it.hasMoreElements()) {
+                    val entry = it.nextElement()
+                    if (!entry.name.startsWith("com/google/protobuf/")) {
+                        outZip.putNextEntry(ZipEntry(entry.name))
+                        if (!entry.isDirectory) {
+                            inZip.getInputStream(entry).use { stream -> stream.copyTo(outZip) }
+                        }
+                        outZip.closeEntry()
+                    }
+                }
+            }
+        }
+        if (classesSrc != artifact) classesSrc.delete()
+        println("protolite jar stripped: ${outFile.length()} bytes -> ${outFile.path}")
+    }
+}
+
+// 5. Garantisce che il task strip esegua prima di qualsiasi task di variante
+//    (compile/dex/packaging): preBuild è radice di tutti i grafici Android.
+tasks.named("preBuild") {
+    dependsOn("stripProtoliteWellKnownTypes")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
-    
+
     // Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -162,15 +254,12 @@ dependencies {
 
     // Compose Reorderable per Drag and Drop
     implementation("sh.calvin.reorderable:reorderable:2.1.1")
-    
+
     // Core SplashScreen
     implementation("androidx.core:core-splashscreen:1.0.1")
-}
 
-// Firestore richiede com.google.protobuf:protobuf-javalite a runtime (ByteString),
-// che collide con i well-known types ridondanti di com.google.firebase:protolite-well-known-types
-// (pull transitivo via firebase-database-collection/BOM). Si esclude il ridondante,
-// NON protobuf-javalite (escludere quest'ultimo causava crash NoClassDefFoundError su WriteStream).
-configurations.all {
-    exclude(group = "com.google.firebase", module = "protolite-well-known-types")
+    // FIX CRASH #2: jar protolite senza com/google/protobuf/* (generato dal task
+    // stripProtoliteWellKnownTypes). I tipi com.google.type / com.google.rpc restano
+    // disponibili; le classi protobuf le fornisce protobuf-javalite senza duplicati.
+    implementation(files(protoliteOutputJar))
 }
