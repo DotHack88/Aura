@@ -61,7 +61,7 @@ data class Album(
     val title: String,
     val artist: String,
     val coverUrl: String,
-    val year: String? = "2026",
+    val year: String? = null,
     val type: String = "Album", // Album, Singolo, EP
     val isExplicit: Boolean = false,
     val trackCount: Int = 10,

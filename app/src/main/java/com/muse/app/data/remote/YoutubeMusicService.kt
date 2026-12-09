@@ -672,11 +672,17 @@ class YoutubeMusicService(
                                 )
                             }
                             isAlbumOrSingle && mtrBrowseId != null && mtrTitle.isNotEmpty() -> {
+                                // Anno reale dalla subtitle (es. "Album • 2019 • Artista"); null se assente
+                                val subYear = mtr.getAsJsonObject("subtitle")
+                                    ?.getAsJsonArray("runs")
+                                    ?.mapNotNull { it.asJsonObject.get("text")?.asString.orEmpty().trim() }
+                                    ?.firstOrNull { it.matches(Regex("""\d{4}""")) }
                                 val album = Album(
                                     id = mtrBrowseId,
                                     title = mtrTitle,
                                     artist = artistName,
                                     coverUrl = mtrThumb.toHighResThumbnail(),
+                                    year = subYear,
                                     type = if (title.contains("album")) "Album" else "Singolo",
                                     browseId = mtrBrowseId
                                 )
