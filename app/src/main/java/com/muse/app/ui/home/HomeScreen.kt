@@ -21,10 +21,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbDownOffAlt
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.ThumbUpOffAlt
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -493,9 +489,6 @@ fun QuickPickItem(
     onPlay: () -> Unit,
     onMoreClick: () -> Unit = {}
 ) {
-    var isLiked by remember { mutableStateOf(false) }
-    var isDisliked by remember { mutableStateOf(false) }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -589,37 +582,6 @@ fun QuickPickItem(
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        // Pulsante Like/Dislike compatti (come su YouTube Music)
-        IconButton(
-            onClick = {
-                isLiked = !isLiked
-                if (isLiked) isDisliked = false
-            },
-            modifier = Modifier.size(36.dp)
-        ) {
-            Icon(
-                imageVector = if (isLiked) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt,
-                contentDescription = "Mi piace",
-                tint = if (isLiked) Color.White else Color(0xFF888888),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-
-        IconButton(
-            onClick = {
-                isDisliked = !isDisliked
-                if (isDisliked) isLiked = false
-            },
-            modifier = Modifier.size(36.dp)
-        ) {
-            Icon(
-                imageVector = if (isDisliked) Icons.Default.ThumbDown else Icons.Default.ThumbDownOffAlt,
-                contentDescription = "Non mi piace",
-                tint = if (isDisliked) Color.White else Color(0xFF888888),
-                modifier = Modifier.size(18.dp)
             )
         }
 
