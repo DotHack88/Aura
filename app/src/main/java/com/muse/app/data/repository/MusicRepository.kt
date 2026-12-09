@@ -767,13 +767,13 @@ class MusicRepository(
             val cloudFavorites = syncService.pullFavorites()
             cloudFavorites.forEach { track ->
                 trackDao.insertOrUpdate(
-                    TrackEntity(
+                    mergeCloudTrack(
                         id = track.id,
                         title = track.title,
                         artist = track.artist,
                         thumbnailUrl = track.thumbnailUrl,
                         durationMs = track.durationMs,
-                        isFavorite = true
+                        favorite = true
                     )
                 )
             }
@@ -788,7 +788,7 @@ class MusicRepository(
                 val tracks = syncService.pullPlaylistTracks(pl.id)
                 tracks.forEachIndexed { index, track ->
                     trackDao.insertOrUpdate(
-                        TrackEntity(
+                        mergeCloudTrack(
                             id = track.id,
                             title = track.title,
                             artist = track.artist,
@@ -814,7 +814,7 @@ class MusicRepository(
                     val playedAt = (data["lastPlayedAt"] as? Long) ?: System.currentTimeMillis()
                     
                     trackDao.insertOrUpdate(
-                        TrackEntity(
+                        mergeCloudTrack(
                             id = trackId,
                             title = (data["title"] as? String) ?: "",
                             artist = (data["artist"] as? String) ?: "",
@@ -840,6 +840,44 @@ class MusicRepository(
             Log.e("MusicRepository", "syncWithCloud: errore durante la sincronizzazione", e)
             // Ignora eventuali errori di rete
         }
+    }
+
+    /**
+     * Coalesce pull-cloud + stato locale: [insertOrUpdate] è un REPLACE
+     * (sostituisce l'intera riga), quindi un pull che non porta un campo lo
+     * azzererebbe al default (isFavorite=false, isDownloaded=false). Per
+     * preservare lo stato locale (favoriti già marcati, download, path) legge
+     * la riga esistente e ne conserva i campi di sola-scrittura locale.
+     *
+     * Il flag `favorite` (true solo nel pass preferiti) forzosmente a 1:
+     * un doc che esiste in /favorites significa "è un favorito" anche se
+     * localmente era a 0.
+     */
+    private suspend fun mergeCloudTrack(
+        id: String,
+        title: String,
+        artist: String,
+        thumbnailUrl: String,
+        durationMs: Long,
+        favorite: Boolean = false
+    ): TrackEntity {
+        val local = trackDao.getTrackById(id)
+        val base = local ?: TrackEntity(
+            id = id,
+            title = title,
+            artist = artist,
+            thumbnailUrl = thumbnailUrl,
+            durationMs = durationMs
+        )
+        val isFavorite = if (favorite) true else (local?.isFavorite ?: false)
+        return base.copy(
+            title = title,
+            artist = artist,
+            thumbnailUrl = if (thumbnailUrl.isNotBlank()) thumbnailUrl else base.thumbnailUrl,
+            durationMs = if (durationMs > 0) durationMs else base.durationMs,
+            isFavorite = isFavorite,
+            updatedAt = System.currentTimeMillis()
+        )
     }
 
     private suspend fun updatePlaylistCoverCollage(playlistId: String) {
