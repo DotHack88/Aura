@@ -178,12 +178,15 @@ fun FullPlayerScreen(
                         player = playerManager.exoPlayer
                         useController = false
                         useArtwork = false
+                        // Fullscreen senza barre: riempie sempre lo schermo (come l'app ufficiale di YouTube Music).
+                        // Un video 16:9 su schermo 20:9 ritaglia solo i margini alto/basso.
                         resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         setBackgroundColor(android.graphics.Color.BLACK)
                     }
                 },
                 update = { pv ->
                     pv.player = playerManager.exoPlayer
+                    pv.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     if (state.isPlaying) isVideoLoading = false
                 },
                 modifier = Modifier.fillMaxSize()
