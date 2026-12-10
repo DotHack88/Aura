@@ -127,6 +127,60 @@ val youtubeRadios = listOf(
         name = "Best of Deep House 2026",
         description = "LIVE 24/7 – Chill Mix & Deep Feelings",
         coverUrl = "https://img.youtube.com/vi/cF4ybgr_b48/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "iGrNfdwlCnw",
+        name = "Rest Point Lofi",
+        description = "Pokémon Cozy Study Lofi · 24/7 Focus Radio",
+        coverUrl = "https://img.youtube.com/vi/iGrNfdwlCnw/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "xbeH0wcBwjw",
+        name = "Calm Lofi Room",
+        description = "Cozy Midnight Study Room · Lofi Beats to Focus & Work",
+        coverUrl = "https://img.youtube.com/vi/xbeH0wcBwjw/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "9ZxdYi6FeTU",
+        name = "Dreaming Horizon",
+        description = "Fall Into Sleep · Melatonin Release & Goodbye Insomnia",
+        coverUrl = "https://img.youtube.com/vi/9ZxdYi6FeTU/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "nD1RB9cv0QA",
+        name = "Retro-Rhythm",
+        description = "90's Lofi City · Rainy Lofi Hip Hop & Rain Sounds",
+        coverUrl = "https://img.youtube.com/vi/nD1RB9cv0QA/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "7oHxpusmRfU",
+        name = "Lofi All Day",
+        description = "Cozy Lofi Room Radio · Beats to Study, Work & Relax",
+        coverUrl = "https://img.youtube.com/vi/7oHxpusmRfU/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "rDfawemZO_s",
+        name = "Lofi Tokyo Dreams",
+        description = "Snowy Kyoto Lofi · Japanese Retro Ambience & Chill Beats",
+        coverUrl = "https://img.youtube.com/vi/rDfawemZO_s/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "q_4KI-ChIIs",
+        name = "Lofi Girl – Fireplace",
+        description = "Fireplace Ambience · Cozy Sound to Chill To",
+        coverUrl = "https://img.youtube.com/vi/q_4KI-ChIIs/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "tRsQsTMvPNg",
+        name = "Claude FM",
+        description = "Music for Thinking and Building",
+        coverUrl = "https://img.youtube.com/vi/tRsQsTMvPNg/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "blAFxjhg62k",
+        name = "Coffee Shop Radio",
+        description = "24/7 Chill Lo-Fi & Jazzy Beats",
+        coverUrl = "https://img.youtube.com/vi/blAFxjhg62k/hqdefault.jpg"
     )
 )
 
