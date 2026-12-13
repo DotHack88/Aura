@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.PowerManager
 import android.net.wifi.WifiManager
@@ -109,6 +110,18 @@ class PlayerManager(
 
     val equalizerManager = EqualizerManager(context)
 
+    // Preferenza qualità audio (file aura_settings) e tipo di rete attivo:
+    // insieme determinano il cap di bitrate passato all'estrazione audio.
+    private val audioQualityPref = AudioQualityPref.from(context)
+    private val networkTypeProvider: NetworkTypeProvider =
+        ConnectivityManagerNetworkTypeProvider(
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        )
+
+    /** Cap di bitrate (bps) per il tier attuale sulla rete corrente; `null` = nessun cap. */
+    private fun currentAudioCap(): Int? =
+        resolveCap(audioQualityPref.current(), networkTypeProvider.isWifi())
+
     val exoPlayer: ExoPlayer = androidx.media3.exoplayer.ExoPlayer.Builder(context)
         .setWakeMode(C.WAKE_MODE_NETWORK)
         .setAudioAttributes(
@@ -194,7 +207,7 @@ class PlayerManager(
                 val url: String? = if (localFile != null && localFile.exists()) {
                     "file://${localFile.absolutePath}"
                 } else {
-                    NewPipeStreamExtractor.getAudioStreamUrl(nextTrack.id)
+                    NewPipeStreamExtractor.getAudioStreamUrl(nextTrack.id, currentAudioCap())
                 }
 
                 if (url != null) {
@@ -687,7 +700,7 @@ class PlayerManager(
                         attempts++
                         try {
                             Log.d("PlayerManager", "Tentativo $attempts/$maxAttempts per ${track.id}")
-                            streamUrl = NewPipeStreamExtractor.getAudioStreamUrl(track.id)
+                            streamUrl = NewPipeStreamExtractor.getAudioStreamUrl(track.id, currentAudioCap())
                             if (streamUrl == null) {
                                 Log.d("PlayerManager", "Fallback su stream video per ${track.id}")
                                 streamUrl = NewPipeStreamExtractor.getVideoStreamUrl(track.id)
@@ -816,10 +829,28 @@ class PlayerManager(
      *  Aggiunge un fade out/in del volume per evitare il "gracchio" al cambio stream. */
     fun switchToAudioMode() {
         val videoId = currentVideoId ?: return
-        val savedPosition = exoPlayer.currentPosition
+        reapplyAudioStream(videoId, exoPlayer.currentPosition)
+    }
+
+    /**
+     * Applica un nuovo tier di qualità audio a runtime: salva la preferenza e, se c'è un
+     * brano in corso, riesegue l'estrazione dello stream audio con il nuovo cap (dipendente
+     * anche dal tipo di rete) e ripristina la posizione corrente, senza ripartire il brano.
+     * Chiama anche [switchToAudioMode]-equivalente: la qualità audio è prima in modalità audio.
+     */
+    fun applyAudioQuality(quality: AudioQuality) {
+        audioQualityPref.set(quality)
+        Log.d("PlayerManager", "Qualità audio impostata a $quality")
+        val videoId = currentVideoId ?: return
+        reapplyAudioStream(videoId, exoPlayer.currentPosition)
+    }
+
+    /** Riesegue l'estrazione dello stream audio (con il cap attuale) e lo rimonta
+     *  sul player preservando [savedPosition]. Condivide il fade out/in con [switchToAudioMode]. */
+    private fun reapplyAudioStream(videoId: String, savedPosition: Long) {
         extractJob?.cancel()
         extractJob = scope.launch {
-            val audioUrl = NewPipeStreamExtractor.getAudioStreamUrl(videoId)
+            val audioUrl = NewPipeStreamExtractor.getAudioStreamUrl(videoId, currentAudioCap())
             val track = _playerState.value.currentTrack
             if (audioUrl != null && track != null) {
                 // Fade out graduale (~150ms)
@@ -845,7 +876,7 @@ class PlayerManager(
                     exoPlayer.play()
                     _playerState.update { it.copy(isVideoMode = false) }
                 }
-                Log.d("PlayerManager", "Modalità AUDIO ripristinata per $videoId")
+                Log.d("PlayerManager", "Stream audio rimontato per $videoId (cap=${currentAudioCap()})")
                 // Fade in graduale dopo avvio buffer
                 delay(300)
                 withContext(Dispatchers.Main) {
