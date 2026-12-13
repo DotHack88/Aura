@@ -1,0 +1,68 @@
+package com.muse.app.data.remote
+
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ServerTimestamp
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Port per la scrittura della collection Firestore `suggestions` (Task 8).
+ * Astrarre il transport mantiene [SuggestionRepository] puro e testabile su
+ * JVM (niente Firebase nei test).
+ */
+interface SuggestionDocs {
+    /** Scrive `{ uid, text, createdAt = serverTimestamp() }` in `suggestions`. */
+    suspend fun addSuggestion(uid: String, text: String)
+}
+
+/**
+ * Implementazione Firestore di [SuggestionDocs]. `createdAt` usa
+ * `serverTimestamp()` (il timestamp non può essere forgiato dal client;
+ * spec A2: la regola Firestore è comunque la fonte di verità).
+ */
+class FirebaseSuggestionDocs(
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+) : SuggestionDocs {
+
+    override suspend fun addSuggestion(uid: String, text: String) {
+        firestore.collection("suggestions")
+            .add(
+                mapOf(
+                    "uid" to uid,
+                    "text" to text,
+                    "createdAt" to ServerTimestamp()
+                )
+            )
+            .await()
+    }
+}
+
+/**
+ * Invio di suggerimenti (Task 8): validazione a livello client (testo non
+ * vuoto, ≤ [MAX_SUGGESTION_LENGTH] — il limite è applicato anche dalla regola
+ * Firestore server-side) e delega della scrittura al port [SuggestionDocs].
+ * Ritorna `Result<Unit>`: fallimento esplicito, niente swallow silenzioso.
+ */
+class SuggestionRepository(
+    private val docs: SuggestionDocs = FirebaseSuggestionDocs()
+) {
+    companion object {
+        /** Limite condiviso con la regola Firestore (spec A2). */
+        const val MAX_SUGGESTION_LENGTH = 2000
+    }
+
+    suspend fun add(text: String, uid: String): Result<Unit> {
+        val err = validate(text, uid)
+        if (err != null) return Result.failure(IllegalStateException(err))
+        return runCatching { docs.addSuggestion(uid, text) }
+    }
+
+    /** Validazione client-side; ritorna il messaggio (null se valido). */
+    private fun validate(text: String, uid: String): String? {
+        if (text.isBlank()) return "Scrivi qualcosa prima di inviare."
+        if (text.length > MAX_SUGGESTION_LENGTH) {
+            return "Il suggerimento può avere al massimo $MAX_SUGGESTION_LENGTH caratteri."
+        }
+        if (uid.isBlank()) return "Accedi per inviare un suggerimento."
+        return null
+    }
+}

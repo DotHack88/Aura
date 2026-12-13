@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.google.firebase.auth.FirebaseAuth
 import com.muse.app.data.remote.AvatarRepository
+import com.muse.app.data.remote.SuggestionRepository
 import com.muse.app.player.AudioQuality
 import com.muse.app.player.AudioQualityPref
 import com.muse.app.player.PlayerManager
@@ -64,8 +65,8 @@ import kotlinx.coroutines.launch
  * reale) e Supporto (invio suggerimento in bottom-sheet).
  *
  * [playerManager] espone il seam `applyAudioQuality`; [audioQualityPref] il
- * valore corrente. [NoopSuggestionSink] è lo stub del suggerimento (Task 8 lo
- * sostituisce col repository Firestore).
+ * valore corrente. [FirebaseSuggestionSink] delega il suggerimento a
+ * [SuggestionRepository] su Firestore (Task 8).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,7 +90,7 @@ fun SettingsScreen(
         SettingsViewModel(
             currentQualityProvider = { audioQualityPref.current() },
             applyAudioQuality = { playerManager.applyAudioQuality(it) },
-            suggestionSink = NoopSuggestionSink,
+            suggestionSink = FirebaseSuggestionSink(SuggestionRepository()),
             userName = displayName,
             userEmail = email,
             uid = user?.uid,

@@ -9,22 +9,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Sink dei suggerimenti (Task 4: seam, sostituito dal [SuggestionRepository]
- * in Task 8). Iniettato, mai costruito internamente: la VM resta pura e
- * testabile su JVM.
+ * Sink dei suggerimenti (Task 4: seam, realizzato dal
+ * [com.muse.app.data.remote.SuggestionRepository] su Firestore in Task 8).
+ * Iniettato, mai costruito internamente: la VM resta pura e testabile su JVM.
  */
 interface SuggestionSink {
     suspend fun add(text: String, uid: String): Result<Unit>
-}
-
-/**
- * Stub di [SuggestionSink] per Task 4: nessun backend ancora (il Task 8 lo
- * sostituisce col repository Firestore). Restituisce un fallimento così
- * l'UI non conferma mai un invio che non è realmente partito.
- */
-object NoopSuggestionSink : SuggestionSink {
-    override suspend fun add(text: String, uid: String): Result<Unit> =
-        Result.failure(IllegalStateException("L'invio dei suggerimenti sarà attivo a breve."))
 }
 
 /**
