@@ -50,10 +50,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.google.firebase.auth.FirebaseAuth
+import com.muse.app.data.remote.AvatarRepository
 import com.muse.app.player.AudioQuality
 import com.muse.app.player.AudioQualityPref
 import com.muse.app.player.PlayerManager
 import com.muse.app.ui.settings.SettingsViewModel.Companion.MAX_SUGGESTION_LENGTH
+import com.muse.app.util.ImageResize
 import kotlinx.coroutines.launch
 
 /**
@@ -81,6 +83,7 @@ fun SettingsScreen(
     val coroutineScope = rememberCoroutineScope()
     var showSuggestionSheet by remember { mutableStateOf(false) }
     var pendingPhotoPick by remember { mutableStateOf(false) }
+    var pickedAvatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
 
     val vm = remember {
         SettingsViewModel(
@@ -90,24 +93,47 @@ fun SettingsScreen(
             userName = displayName,
             userEmail = email,
             uid = user?.uid,
-            avatarUrl = null, // Task 6 lo popolerà da Firestore
+            avatarUrl = null, // all'apertura viene popolato da refreshAvatar
             onPickAvatar = { pendingPhotoPick = true },
+            avatarStore = FirebaseAvatarStore(AvatarRepository.firebase()),
             scope = coroutineScope
         )
     }
     val ui by vm.state.collectAsState()
 
+    // All'apertura ri-letta l'avatar persistito (DoD: "see it persist")
+    LaunchedEffect(user?.uid) {
+        vm.refreshAvatar()
+    }
+
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         pendingPhotoPick = false
-        uri?.let { vm.onPickAvatar(it.toString()) }
+        pickedAvatarUri = uri
     }
 
     LaunchedEffect(pendingPhotoPick) {
         if (pendingPhotoPick) {
             pendingPhotoPick = false
             photoPicker.launch("image/*")
+        }
+    }
+
+    // Al ritorno dal picker: ridimensiona + upload (Task 6)
+    LaunchedEffect(pickedAvatarUri) {
+        pickedAvatarUri?.let { uri ->
+            pickedAvatarUri = null
+            coroutineScope.launch {
+                try {
+                    val bytes = ImageResize.uriToResizedJpeg(context, uri)
+                    vm.uploadAvatar(bytes)
+                } catch (e: Exception) {
+                    // Il resize fallisce a livello Android (URI illeggibile): la VM
+                    // non fa il resize, quindi segniamo l'errore qui, lato UI.
+                    vm.reportAvatarError("Immagine non valida: riprova.")
+                }
+            }
         }
     }
 
@@ -172,11 +198,20 @@ fun SettingsScreen(
                     pendingPhotoPick = true
                 }
                 Spacer(modifier = Modifier.size(12.dp))
-                AvatarActionChip("Rimuovi foto") { /* Task 6: removeAvatar seam */ }
-                if (ui.avatarPickPending) {
+                AvatarActionChip("Rimuovi foto") { vm.removeAvatar() }
+                if (ui.avatarUploading) {
                     Spacer(modifier = Modifier.weight(1f))
-                    Text("Selezionando…", style = MaterialTheme.typography.labelSmall)
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
+            }
+
+            if (!ui.avatarError.isNullOrBlank()) {
+                Text(
+                    text = ui.avatarError.orEmpty(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                )
             }
 
             SectionHeader("Qualità audio")

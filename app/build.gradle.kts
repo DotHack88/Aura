@@ -227,6 +227,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth.ktx)
     implementation(libs.firebase.firestore.ktx)
+    implementation(libs.firebase.storage.ktx)
     implementation(libs.play.services.auth)
 
     // ExoPlayer (Media3) - riproduzione audio/video nativa

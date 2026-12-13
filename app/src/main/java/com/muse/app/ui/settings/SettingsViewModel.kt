@@ -28,11 +28,38 @@ object NoopSuggestionSink : SuggestionSink {
 }
 
 /**
+ * Seam dell'avatar (Task 6): astrae [com.muse.app.data.remote.AvatarRepository]
+ * così la VM resta testabile su JVM. Implementazione Firebase in
+ * [FirebaseAvatarStore]; [NoopAvatarStore] è lo stub usato finché lo screen
+ * non la fornisce (niente caricamento silenzioso: fallisce).
+ */
+interface AvatarStore {
+    /** Carica l'avatar e ritorna l'URL (già scritto su Firestore). */
+    suspend fun uploadAvatar(uid: String, jpegBytes: ByteArray): Result<String>
+
+    /** Rimuove l'avatar (oggetto + campo `avatarUrl`). */
+    suspend fun removeAvatar(uid: String): Result<Unit>
+
+    /** Ritorna l'`avatarUrl` persistita di [uid] (null se assente). */
+    suspend fun loadAvatar(uid: String): Result<String?>
+}
+
+/** Stub di [AvatarStore] per il Task 4 (sostituito da [FirebaseAvatarStore]). */
+object NoopAvatarStore : AvatarStore {
+    private val notReady = IllegalStateException("Il caricamento avatar sarà attivo a breve.")
+    override suspend fun uploadAvatar(uid: String, jpegBytes: ByteArray): Result<String> = Result.failure(notReady)
+    override suspend fun removeAvatar(uid: String): Result<Unit> = Result.failure(notReady)
+    override suspend fun loadAvatar(uid: String): Result<String?> = Result.success(null)
+}
+
+/**
  * Stato UI della sezione Impostazioni. Immutabile (copy su ogni transizione).
  */
 data class SettingsUiState(
     val avatarUrl: String? = null,
     val avatarPickPending: Boolean = false,
+    val avatarUploading: Boolean = false,
+    val avatarError: String? = null,
     val selectedQuality: AudioQuality = AudioQuality.AUTOMATIC,
     val suggestionDraft: String = "",
     val suggestionSubmitting: Boolean = false,
@@ -52,6 +79,7 @@ data class SettingsUiState(
  *   Firestore);
  * - `userName`/`userEmail`/`uid`/`avatarUrl` sono valori immutabili forniti
  *   dallo screen; [scope] è iniettabile per test pure-JVM.
+ * - [avatarStore] è il seam dell'avatar (Task 6): upload/rimozione/read-back.
  */
 class SettingsViewModel(
     private val currentQualityProvider: () -> AudioQuality,
@@ -62,6 +90,7 @@ class SettingsViewModel(
     val uid: String? = null,
     avatarUrl: String? = null,
     private val onPickAvatar: ((String) -> Unit)? = null,
+    private val avatarStore: AvatarStore = NoopAvatarStore,
     private val scope: CoroutineScope
 ) {
 
@@ -92,6 +121,80 @@ class SettingsViewModel(
     fun onPickAvatar(uriString: String) {
         _state.update { it.copy(avatarPickPending = true) }
         onPickAvatar?.invoke(uriString)
+    }
+
+    /**
+     * Carica l'avatar (Task 6): passa i byte JPEG al [avatarStore], azzera il
+     * flag pending e imposta l'URL sul successo. Al fallimento conserva l'avatar
+     * precedente ("keep previous avatar on failure") e mostra l'errore.
+     * Senza uid non si tenta nemmeno l'invio.
+     */
+    fun uploadAvatar(jpegBytes: ByteArray) {
+        val uid = requireUid()
+        if (uid == null) {
+            _state.update { it.copy(avatarError = "Accedi per caricare l'avatar.") }
+            return
+        }
+        scope.launch {
+            _state.update { it.copy(avatarUploading = true, avatarError = null) }
+            avatarStore.uploadAvatar(uid, jpegBytes).fold(
+                onSuccess = { url ->
+                    _state.update {
+                        it.copy(
+                            avatarUploading = false,
+                            avatarUrl = url,
+                            avatarPickPending = false,
+                            avatarError = null
+                        )
+                    }
+                },
+                onFailure = {
+                    _state.update {
+                        it.copy(avatarUploading = false, avatarError = "Caricamento non riuscito: riprova.")
+                    }
+                }
+            )
+        }
+    }
+
+    /** Rimuove l'avatar: azzera l'URL sul successo, conserva l'avatar al fallimento. */
+    fun removeAvatar() {
+        val uid = requireUid()
+        if (uid == null) {
+            _state.update { it.copy(avatarError = "Accedi per gestire l'avatar.") }
+            return
+        }
+        scope.launch {
+            _state.update { it.copy(avatarUploading = true, avatarError = null) }
+            avatarStore.removeAvatar(uid).fold(
+                onSuccess = {
+                    _state.update { it.copy(avatarUploading = false, avatarUrl = null, avatarError = null) }
+                },
+                onFailure = {
+                    _state.update {
+                        it.copy(avatarUploading = false, avatarError = "Rimozione non riuscita: riprova.")
+                    }
+                }
+            )
+        }
+    }
+
+    /**
+     * Segna un errore lato UI (es. fallimento del resize, che la VM non fa).
+     * Conserva l'avatar precedente, azzera il pending e mostra il messaggio.
+     */
+    fun reportAvatarError(message: String) {
+        _state.update { it.copy(avatarError = message, avatarPickPending = false, avatarUploading = false) }
+    }
+
+    /** Ri-legge l'`avatarUrl` persistita dal [avatarStore] (es. all'apertura). */
+    fun refreshAvatar() {
+        val uid = requireUid() ?: return
+        scope.launch {
+            avatarStore.loadAvatar(uid).getOrNull()?.let { url ->
+                _state.update { it.copy(avatarUrl = url.ifEmpty { null }) }
+            }
+        }
     }
 
     /** Aggiorna la bozza di suggerimento (validazione al submit, non qui). */

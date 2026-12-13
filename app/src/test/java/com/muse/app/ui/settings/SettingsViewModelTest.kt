@@ -30,6 +30,49 @@ class SettingsViewModelTest {
         }
     }
 
+    /** Fake del store avatar: registra le chiamate, simula il fallimento su comando. */
+    class FakeAvatarStore : AvatarStore {
+        var storedUrl: String? = null
+        var failUpload: Boolean = false
+        var failRemove: Boolean = false
+        val uploads = mutableListOf<ByteArray>()
+        val removes = mutableListOf<String>()
+
+        override suspend fun uploadAvatar(uid: String, jpegBytes: ByteArray): Result<String> {
+            if (failUpload) return Result.failure(IllegalStateException("storage down"))
+            uploads.add(jpegBytes)
+            val url = "https://cdn.example/avatars/$uid.jpg"
+            storedUrl = url
+            return Result.success(url)
+        }
+
+        override suspend fun removeAvatar(uid: String): Result<Unit> {
+            if (failRemove) return Result.failure(IllegalStateException("storage down"))
+            removes.add(uid)
+            storedUrl = null
+            return Result.success(Unit)
+        }
+
+        override suspend fun loadAvatar(uid: String): Result<String?> =
+            Result.success(storedUrl)
+    }
+
+    private fun vmForAvatar(
+        store: AvatarStore = FakeAvatarStore(),
+        initialAvatarUrl: String? = null,
+        uid: String = "uid-1"
+    ): SettingsViewModel = SettingsViewModel(
+        currentQualityProvider = { AudioQuality.AUTOMATIC },
+        applyAudioQuality = {},
+        suggestionSink = FakeSuggestionSink(),
+        userName = "Emanuele Rossi",
+        userEmail = "ema@example.com",
+        uid = uid,
+        avatarUrl = initialAvatarUrl,
+        avatarStore = store,
+        scope = CoroutineScope(Dispatchers.Unconfined)
+    )
+
     private fun vmFor(
         sink: FakeSuggestionSink = FakeSuggestionSink(),
         initialQuality: AudioQuality = AudioQuality.AUTOMATIC,
@@ -43,6 +86,7 @@ class SettingsViewModelTest {
         uid = "uid-1",
         avatarUrl = null,
         onPickAvatar = onPickAvatar,
+        avatarStore = FakeAvatarStore(),
         scope = CoroutineScope(Dispatchers.Unconfined)
     )
 
@@ -58,6 +102,7 @@ class SettingsViewModelTest {
             userEmail = null,
             uid = "u",
             avatarUrl = null,
+            avatarStore = FakeAvatarStore(),
             scope = CoroutineScope(Dispatchers.Unconfined)
         )
         vm.onQualitySelected(AudioQuality.HIGH)
@@ -143,5 +188,70 @@ class SettingsViewModelTest {
     fun `avatar initials resolve from the user name via AvatarResolver`() {
         val vm = vmFor()
         assertEquals("ER", AvatarResolver.initials(vm.userName, vm.userEmail))
+    }
+
+    @Test
+    fun `uploading a valid avatar updates the url and clears the pending flag`() = runBlocking {
+        val store = FakeAvatarStore()
+        val vm = vmForAvatar(store, initialAvatarUrl = null)
+        vm.uploadAvatar(byteArrayOf(1, 2, 3))
+
+        assertEquals("https://cdn.example/avatars/uid-1.jpg", vm.state.value.avatarUrl)
+        assertEquals(1, store.uploads.size)
+        assertFalse(vm.state.value.avatarPickPending)
+        assertFalse(vm.state.value.avatarUploading)
+        assertTrue(vm.state.value.avatarError == null)
+    }
+
+    @Test
+    fun `a failed upload keeps the previous avatar url and surfaces the error`() = runBlocking {
+        val store = FakeAvatarStore().apply { failUpload = true }
+        val vm = vmForAvatar(store, initialAvatarUrl = "https://cdn.example/old.jpg")
+        vm.uploadAvatar(byteArrayOf(1))
+
+        // keep previous avatar on failure
+        assertEquals("https://cdn.example/old.jpg", vm.state.value.avatarUrl)
+        assertTrue(vm.state.value.avatarError != null)
+        assertFalse(vm.state.value.avatarUploading)
+    }
+
+    @Test
+    fun `removing the avatar clears the url`() = runBlocking {
+        val store = FakeAvatarStore()
+        val vm = vmForAvatar(store, initialAvatarUrl = "https://cdn.example/old.jpg")
+        vm.removeAvatar()
+
+        assertEquals(null, vm.state.value.avatarUrl)
+        assertEquals(listOf("uid-1"), store.removes)
+        assertTrue(vm.state.value.avatarError == null)
+    }
+
+    @Test
+    fun `a failed remove keeps the previous avatar url`() = runBlocking {
+        val store = FakeAvatarStore().apply { failRemove = true }
+        val vm = vmForAvatar(store, initialAvatarUrl = "https://cdn.example/old.jpg")
+        vm.removeAvatar()
+
+        assertEquals("https://cdn.example/old.jpg", vm.state.value.avatarUrl)
+        assertTrue(vm.state.value.avatarError != null)
+    }
+
+    @Test
+    fun `uploading with no uid is rejected without touching the store`() = runBlocking {
+        val store = FakeAvatarStore()
+        val vm = vmForAvatar(store, uid = "  ")
+        vm.uploadAvatar(byteArrayOf(1))
+
+        assertEquals(0, store.uploads.size)
+        assertTrue(vm.state.value.avatarError != null)
+    }
+
+    @Test
+    fun `refreshing the avatar loads the stored url back in`() = runBlocking {
+        val store = FakeAvatarStore().apply { storedUrl = "https://cdn.example/persisted.jpg" }
+        val vm = vmForAvatar(store, initialAvatarUrl = null)
+        vm.refreshAvatar()
+
+        assertEquals("https://cdn.example/persisted.jpg", vm.state.value.avatarUrl)
     }
 }
