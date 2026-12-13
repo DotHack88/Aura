@@ -3,6 +3,7 @@ package com.muse.app.ui.profile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +14,10 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +52,26 @@ fun ProfileScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var syncInfo by remember { mutableStateOf<String?>(null) }
     var isSigningIn by remember { mutableStateOf(false) }
+
+    // Login email/password (Task 9): la VM è pura (seam [FirebaseProfileAuthPort])
+    // e lo screen ne osserva solo lo [AuthUiState]; i campi email/password sono
+    // locali alla card. `registerMode` commuta tra accesso e registrazione.
+    val authScope = rememberCoroutineScope()
+    val profileVm = remember { ProfileViewModel(FirebaseProfileAuthPort(), authScope) }
+    val authUi by profileVm.state.collectAsState()
+    var emailDraft by remember { mutableStateOf("") }
+    var passwordDraft by remember { mutableStateOf("") }
+    var registerMode by remember { mutableStateOf(false) }
+
+    // Tiene [currentUser] allineato a Firebase (cattura sia il login Google
+    // che email/password senza dover aggiornarlo a mano dopo ogni successo).
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { _ ->
+            currentUser = auth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -249,7 +273,7 @@ fun ProfileScreen(
             }
 
         } else {
-            // Login Google (progetto canone aura-452ee)
+            // Login: email/password (Task 9, via [ProfileViewModel]) + Google (mantenuto)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -272,7 +296,83 @@ fun ProfileScreen(
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Form email/password (Task 9)
+                    OutlinedTextField(
+                        value = emailDraft,
+                        onValueChange = { emailDraft = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !authUi.isBusy
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = passwordDraft,
+                        onValueChange = { passwordDraft = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !authUi.isBusy
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Button(
+                        onClick = {
+                            if (registerMode) profileVm.emailRegister(emailDraft, passwordDraft)
+                            else profileVm.emailLogin(emailDraft, passwordDraft)
+                        },
+                        enabled = !authUi.isBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        if (authUi.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(if (registerMode) "Registrati" else "Accedi")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (registerMode) "Hai già un account? Accedi" else "Registrazione",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { registerMode = !registerMode }
+                        )
+                        Text(
+                            text = "Password dimenticata?",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { profileVm.forgotPassword(emailDraft) }
+                        )
+                    }
+
+                    authUi.error?.let {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    }
+
+                    if (authUi.isResetSent) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Ti abbiamo inviato una email di ripristino.", color = Color.Green, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Button(
                         onClick = {
