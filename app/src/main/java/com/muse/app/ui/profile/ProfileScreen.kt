@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ fun ProfileScreen(
     syncService: FirestoreSyncService,
     musicRepository: com.muse.app.data.repository.MusicRepository,
     onNavigateToStats: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val auth = remember { FirebaseAuth.getInstance() }
@@ -120,6 +122,18 @@ fun ProfileScreen(
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(bottom = 24.dp)
         )
+
+        // Impostazioni (Task 4): sempre visibile, anche non loggato
+        OutlinedButton(
+            onClick = onNavigateToSettings,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Settings, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Impostazioni")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         if (currentUser != null) {
             // Profilo Utente Connesso

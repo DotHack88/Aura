@@ -65,6 +65,9 @@ import com.muse.app.ui.library.PlaylistScreen
 import com.muse.app.ui.profile.StatsScreen
 import com.muse.app.ui.radio.RadioScreen
 import com.muse.app.ui.home.MoodScreen
+import com.muse.app.ui.settings.SettingsScreen
+import com.muse.app.player.AudioQualityPref
+import androidx.compose.ui.platform.LocalContext
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
     object Home : Screen("home", "Home", Icons.Default.Home)
@@ -350,11 +353,20 @@ fun AppNavigation(
                             }
                         )
                     }
+                    composable("settings") {
+                        val context = LocalContext.current
+                        SettingsScreen(
+                            onBack = { navController.popBackStack() },
+                            playerManager = playerManager,
+                            audioQualityPref = remember { AudioQualityPref.from(context) }
+                        )
+                    }
                     composable(Screen.Profile.route) {
                         ProfileScreen(
                             syncService = syncService,
                             musicRepository = musicRepository,
-                            onNavigateToStats = { navController.navigate("stats") }
+                            onNavigateToStats = { navController.navigate("stats") },
+                            onNavigateToSettings = { navController.navigate("settings") }
                         )
                     }
                     composable("stats") {
