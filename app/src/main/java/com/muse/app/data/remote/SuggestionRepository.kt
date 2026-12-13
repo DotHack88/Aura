@@ -2,6 +2,7 @@ package com.muse.app.data.remote
 
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ServerTimestamp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -51,9 +52,21 @@ class SuggestionRepository(
     }
 
     suspend fun add(text: String, uid: String): Result<Unit> {
-        val err = validate(text, uid)
+        // Trim prima di validare e scrivere (coerenza col mirror web: lì
+        // [addSuggestion] valida e salva il testo già trimmato).
+        val trimmed = text.trim()
+        val err = validate(trimmed, uid)
         if (err != null) return Result.failure(IllegalStateException(err))
-        return runCatching { docs.addSuggestion(uid, text) }
+        // La cancellazione (es. VM chiusa) deve propagarsi, non diventare
+        // un "Invio non riuscito" (regola Kotlin: mai catturare CancellationException).
+        return try {
+            docs.addSuggestion(uid, trimmed)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     /** Validazione client-side; ritorna il messaggio (null se valido). */

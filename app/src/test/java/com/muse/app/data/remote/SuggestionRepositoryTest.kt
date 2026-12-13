@@ -79,4 +79,13 @@ class SuggestionRepositoryTest {
         assertTrue(res.isFailure)
         assertTrue(res.exceptionOrNull() is IllegalStateException)
     }
+
+    @Test
+    fun `add trims whitespace before validating and writing, matching the web mirror`() = runBlocking {
+        val docs = FakeDocs()
+        val res = repo(docs).add("  ciao  ", "uid-1")
+
+        assertTrue(res.isSuccess)
+        assertEquals(listOf("uid-1" to "ciao"), docs.written)
+    }
 }
