@@ -1,6 +1,7 @@
 package com.muse.app.data.remote
 
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.storage.StorageReference
@@ -58,8 +59,11 @@ class FirestoreAvatarDocs(
 ) : AvatarDocs {
 
     override suspend fun setAvatarUrl(uid: String, avatarUrl: String) {
+        // merge-set invece di update: crea il doc `users/{uid}` se non esiste
+        // (es. utente appena registrato che non ha ancora syncato nulla), senza
+        // sovrascrivere gli altri campi.
         firestore.collection("users").document(uid)
-            .update("avatarUrl", avatarUrl)
+            .set(mapOf("avatarUrl" to avatarUrl), SetOptions.merge())
             .await()
     }
 

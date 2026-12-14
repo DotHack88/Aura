@@ -1,0 +1,26 @@
+# Firebase Storage security rules — Muse (radio player)
+# Da pubblicare in: Firebase Console → Storage → Rules.
+# Fonte della spec: docs/superpowers/specs/2026-12-13-impostazioni-login-quality-design.md (A1)
+#
+# Niente da sostituire: le regole sono pronte così.
+
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ─────────────────────────────────────────────────────────────
+    // users/{uid}/avatar — foto profilo (T6 Android / T7 web)
+    // Upload ridimensionato a ≤512 px JPEG q80 lato client
+    // (ImageResize.kt / avatarUpload.resizeToJpegBlob), quindi un
+    // cap a 2.5 MB è ampio e blocca i file anomali.
+    // ─────────────────────────────────────────────────────────────
+    match /users/{uid}/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && allPaths == 'avatar'
+        && request.resource.size < 2500000
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

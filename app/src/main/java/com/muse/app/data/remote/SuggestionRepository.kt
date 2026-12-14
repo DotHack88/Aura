@@ -1,7 +1,9 @@
 package com.muse.app.data.remote
 
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ServerTimestamp
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
@@ -11,7 +13,11 @@ import kotlinx.coroutines.tasks.await
  * JVM (niente Firebase nei test).
  */
 interface SuggestionDocs {
-    /** Scrive `{ uid, text, createdAt = serverTimestamp() }` in `suggestions`. */
+    /**
+     * Scrive `{ uid, text, createdAt = serverTimestamp() }` in `suggestions`
+     * e incrementa il contatore anti-spam `users/{uid}.suggestionCount`
+     * (limitato dalla regola Firestore, review 2026-12-14 MEDIUM #2).
+     */
     suspend fun addSuggestion(uid: String, text: String)
 }
 
@@ -19,6 +25,11 @@ interface SuggestionDocs {
  * Implementazione Firestore di [SuggestionDocs]. `createdAt` usa
  * `serverTimestamp()` (il timestamp non può essere forgiato dal client;
  * spec A2: la regola Firestore è comunque la fonte di verità).
+ *
+ * Il contatore `suggestionCount` è un limite *soft* (best-effort): la regola
+ * lo verifica alla create, ma il limite duro richiederebbe una Cloud
+ * Function (fuori scope, spec A2) — serve comunque a bloccare lo spam
+ * casuale ed è il segnale per le regole.
  */
 class FirebaseSuggestionDocs(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
@@ -33,6 +44,11 @@ class FirebaseSuggestionDocs(
                     "createdAt" to ServerTimestamp()
                 )
             )
+            .await()
+        // merge:true: il doc users/{uid} può non esistere ancora (campo
+        // creato on-the-fly; `increment` su campo assente parte da 0).
+        firestore.collection("users").document(uid)
+            .set(mapOf("suggestionCount" to FieldValue.increment(1)), SetOptions.merge())
             .await()
     }
 }
