@@ -1,7 +1,5 @@
 package com.muse.app.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -43,21 +40,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.google.firebase.auth.FirebaseAuth
-import com.muse.app.data.remote.AvatarRepository
 import com.muse.app.data.remote.SuggestionRepository
 import com.muse.app.player.AudioQuality
 import com.muse.app.player.AudioQualityPref
 import com.muse.app.player.PlayerManager
 import com.muse.app.ui.settings.SettingsViewModel.Companion.MAX_SUGGESTION_LENGTH
-import com.muse.app.util.ImageResize
-import kotlinx.coroutines.launch
 
 /**
  * Sezione Impostazioni (Task 4): tre sezioni — Profilo (avatar + cambio/rimozione
@@ -80,11 +73,8 @@ fun SettingsScreen(
     val displayName = user?.displayName
     val email = user?.email
 
-    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var showSuggestionSheet by remember { mutableStateOf(false) }
-    var pendingPhotoPick by remember { mutableStateOf(false) }
-    var pickedAvatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
 
     val vm = remember {
         SettingsViewModel(
@@ -94,48 +84,15 @@ fun SettingsScreen(
             userName = displayName,
             userEmail = email,
             uid = user?.uid,
-            avatarUrl = null, // all'apertura viene popolato da refreshAvatar
-            onPickAvatar = { pendingPhotoPick = true },
-            avatarStore = FirebaseAvatarStore(AvatarRepository.firebase()),
+            avatarUrl = null,
             scope = coroutineScope
         )
     }
     val ui by vm.state.collectAsState()
 
-    // All'apertura ri-letta l'avatar persistito (DoD: "see it persist")
+    // All'apertura ri-letta l'avatar persistito (no-op se foto non caricabile)
     LaunchedEffect(user?.uid) {
         vm.refreshAvatar()
-    }
-
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        pendingPhotoPick = false
-        pickedAvatarUri = uri
-    }
-
-    LaunchedEffect(pendingPhotoPick) {
-        if (pendingPhotoPick) {
-            pendingPhotoPick = false
-            photoPicker.launch("image/*")
-        }
-    }
-
-    // Al ritorno dal picker: ridimensiona + upload (Task 6)
-    LaunchedEffect(pickedAvatarUri) {
-        pickedAvatarUri?.let { uri ->
-            pickedAvatarUri = null
-            coroutineScope.launch {
-                try {
-                    val bytes = ImageResize.uriToResizedJpeg(context, uri)
-                    vm.uploadAvatar(bytes)
-                } catch (e: Exception) {
-                    // Il resize fallisce a livello Android (URI illeggibile): la VM
-                    // non fa il resize, quindi segniamo l'errore qui, lato UI.
-                    vm.reportAvatarError("Immagine non valida: riprova.")
-                }
-            }
-        }
     }
 
     Scaffold(
@@ -189,31 +146,13 @@ fun SettingsScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AvatarActionChip("Cambia avatar") {
-                    pendingPhotoPick = true
-                }
-                Spacer(modifier = Modifier.size(12.dp))
-                AvatarActionChip("Rimuovi foto") { vm.removeAvatar() }
-                if (ui.avatarUploading) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                }
-            }
-
-            if (!ui.avatarError.isNullOrBlank()) {
-                Text(
-                    text = ui.avatarError.orEmpty(),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-                )
-            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Avatar generato da nome ed email.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
 
             SectionHeader("Qualità audio")
             AudioQualitySection(selected = ui.selectedQuality) { vm.onQualitySelected(it) }
@@ -294,20 +233,6 @@ private fun ProfileAvatar(
             )
         }
     }
-}
-
-@Composable
-private fun AvatarActionChip(label: String, onClick: () -> Unit) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-            .clickable(onClick = onClick)
-    )
 }
 
 @Composable

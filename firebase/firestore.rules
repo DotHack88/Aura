@@ -18,7 +18,7 @@ service cloud.firestore {
 
     // Solo il proprietario legge le suggestions (in console).
     function isOwner() {
-      return isAuthed() && request.auth.uid == '<OWNER_UID>';
+      return isAuthed() && request.auth.uid == 'lP0dJtJf3MQpJprvT0W89YuCBTu2';
     }
 
     // Contatore anti-spam (security review 2026-12-14 MEDIUM #2):
