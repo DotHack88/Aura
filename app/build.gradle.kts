@@ -18,8 +18,8 @@ android {
         applicationId = "com.muse.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "1.0.32"
+        versionCode = 34
+        versionName = "1.0.34"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -227,6 +227,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth.ktx)
     implementation(libs.firebase.firestore.ktx)
+    implementation(libs.firebase.storage.ktx)
     implementation(libs.play.services.auth)
 
     // ExoPlayer (Media3) - riproduzione audio/video nativa

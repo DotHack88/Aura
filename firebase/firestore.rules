@@ -1,0 +1,72 @@
+# Firestore security rules — Muse (radio player)
+# Da pubblicare in: Firebase Console → Firestore Database → Rules.
+# Fonte della spec: docs/superpowers/specs/2026-12-13-impostazioni-login-quality-design.md (A2)
+#                  + security review 2026-12-14 (MEDIUM #2: anti-spam su suggestions)
+#
+# SOSTITUZIONE DA FARE PRIMA DI PUBBLICARE (cercare/replace):
+#   <OWNER_UID> -> User ID del proprietario (console → Authentication → Users
+#                  → il tuo utente → campo "User ID"; ~28 char, NON l'email)
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper ────────────────────────────────────────────────────
+    function isAuthed() {
+      return request.auth != null;
+    }
+
+    // Solo il proprietario legge le suggestions (in console).
+    function isOwner() {
+      return isAuthed() && request.auth.uid == 'lP0dJtJf3MQpJprvT0W89YuCBTu2';
+    }
+
+    // Contatore anti-spam (security review 2026-12-14 MEDIUM #2):
+    // quanti suggerimenti ha già scritto l'utente (0 se il doc users/{uid}
+    // non esiste ancora). Limite SOFT best-effort: uno spam deliberato
+    // richiederebbe una Cloud Function (fuori scope, spec A2).
+    function suggestionCount() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).exists()
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid))
+            .data.get('suggestionCount', 0)
+        : 0;
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // users/{uid} — stato utente
+    // Campi: avatarUrl (stringa, avatar T5-T7), suggestionCount (number,
+    // contatore anti-spam). Ogni utente legge/scrive solo il proprio doc,
+    // e può toccare solo questi due campi.
+    // ─────────────────────────────────────────────────────────────
+    match /users/{uid} {
+      allow read: if isAuthed() && request.auth.uid == uid;
+
+      // Il write è un set/merge del client che spedisce solo i campi che
+      // gli servono: si accetta finché il payload contiene ESCLUSIVAMENTE
+      // i campi noti (whitelist).
+      allow create, update: if isAuthed()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['avatarUrl', 'suggestionCount']);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // suggestions — form "Invia un suggerimento" (spec A2)
+    // ─────────────────────────────────────────────────────────────
+    match /suggestions/{id} {
+      allow read: if isOwner();
+
+      allow create: if isAuthed()
+        // uid proprio (il server non si fida del campo, lo confronta con auth)
+        && request.resource.data.uid == request.auth.uid
+        // testo presente, non vuoto, ≤ 2000 (limite condiviso col client:
+        // MAX_SUGGESTION_LENGTH / SuggestionRepository.MAX_SUGGESTION_LENGTH)
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000
+        // anti-spam: massimo 50 suggerimenti per utente (contatore soft)
+        && suggestionCount() < 50;
+
+      // Gli utenti non aggiornano/cancellano i suggerimenti.
+      allow update, delete: if false;
+    }
+  }
+}

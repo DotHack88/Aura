@@ -14,7 +14,6 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.search.SearchInfo
-import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.VideoStream
@@ -177,10 +176,11 @@ object NewPipeStreamExtractor {
         null
     }
 
-    suspend fun getAudioStreamUrl(videoId: String): String? = withContext(Dispatchers.IO) {
-        val cached = audioStreamCache[videoId]
+    suspend fun getAudioStreamUrl(videoId: String, maxBitrate: Int? = null): String? = withContext(Dispatchers.IO) {
+        val key = audioCacheKey(videoId, maxBitrate)
+        val cached = audioStreamCache[key]
         if (cached != null && System.currentTimeMillis() - cached.second < CACHE_TTL_MS) {
-            Log.d(TAG, "Restituito audio stream da cache per $videoId")
+            Log.d(TAG, "Restituito audio stream da cache per $videoId con cap $maxBitrate")
             return@withContext cached.first
         }
         try {
@@ -192,7 +192,7 @@ object NewPipeStreamExtractor {
                 val hlsUrl = extractor.hlsUrl
                 if (!hlsUrl.isNullOrEmpty()) {
                     Log.d(TAG, "NewPipe Audio: Restituisco HLS per LIVE_STREAM $videoId")
-                    audioStreamCache[videoId] = hlsUrl to System.currentTimeMillis()
+                    audioStreamCache[key] = hlsUrl to System.currentTimeMillis()
                     return@withContext hlsUrl
                 }
             }
@@ -200,38 +200,21 @@ object NewPipeStreamExtractor {
             val audioStreams = extractor.audioStreams
             Log.d(TAG, "NewPipe: trovati ${audioStreams.size} audio stream per $videoId")
 
-            if (audioStreams.isEmpty()) {
-                Log.w(TAG, "Nessun audio stream trovato per $videoId")
-                val hlsUrl = extractor.hlsUrl
-                if (!hlsUrl.isNullOrEmpty()) {
-                     Log.d(TAG, "NewPipe Audio: Fallback su HLS per $videoId")
-                     audioStreamCache[videoId] = hlsUrl to System.currentTimeMillis()
-                     return@withContext hlsUrl
-                }
+            val candidates = audioStreams.map {
+                AudioStreamCandidate(
+                    bitrate     = it.averageBitrate,
+                    url         = it.content,
+                    progressive = it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
+                )
+            }
+            val url = pickAudioStreamUrl(candidates, maxBitrate, extractor.hlsUrl)
+            if (url == null) {
+                Log.w(TAG, "Nessun audio stream selezionabile per $videoId (cap=$maxBitrate)")
                 return@withContext null
             }
 
-            // Preferisce stream PROGRESSIVE (URL diretto, nessun manifest necessario)
-            val progressive = audioStreams.filter {
-                it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-            }
-
-            val best: AudioStream? = if (progressive.isNotEmpty()) {
-                progressive.maxByOrNull { it.averageBitrate }
-            } else {
-                // Fallback: qualsiasi stream disponibile con URL diretto
-                audioStreams.filter { !it.content.isNullOrEmpty() }
-                            .maxByOrNull { it.averageBitrate }
-            }
-
-            val url = best?.content
-            if (url.isNullOrEmpty()) {
-                Log.w(TAG, "URL stream vuoto per $videoId (bitrate=${best?.averageBitrate})")
-                return@withContext null
-            }
-
-            Log.d(TAG, "NewPipe OK per $videoId: ${best.averageBitrate}kbps | url=${url.take(80)}…")
-            audioStreamCache[videoId] = url to System.currentTimeMillis()
+            audioStreamCache[key] = url to System.currentTimeMillis()
+            Log.d(TAG, "NewPipe OK per $videoId (cap=$maxBitrate) | url=${url.take(80)}…")
             return@withContext url
 
         } catch (e: Exception) {
@@ -388,5 +371,48 @@ object NewPipeStreamExtractor {
             count >= 1_000       -> "${count / 1_000}K visualizzazioni"
             else                 -> "$count visualizzazioni"
         }
+    }
+
+    /** Rappresenta uno stream audio in forma pura (senza dipendenza da NewPipe), testabile. */
+    data class AudioStreamCandidate(
+        val bitrate: Int,
+        val url: String,
+        val progressive: Boolean
+    )
+
+    /**
+     * Chiave cache: include il cap (o 0 se assente) così che diversi cap producano
+     * entry distinte e non si riusi la cache di un altro cap.
+     */
+    fun audioCacheKey(videoId: String, maxBitrate: Int?): String =
+        "$videoId:${maxBitrate ?: 0}"
+
+    /**
+     * Selezione cap-aware, pura e testabile:
+     * - senza cap → progressivo con bitrate massimo;
+     * - con cap → il progressivo più alto tra quelli ≤ cap;
+     * - se tutti i progressivi superano il cap → il progressivo più basso (non si
+     *   ripiega su HLS solo perché il cap è stretto);
+     * - nessun progressivo → fallback HLS;
+     * - nulla di tutto ciò → null.
+     */
+    fun pickAudioStreamUrl(
+        candidates: List<AudioStreamCandidate>,
+        maxBitrate: Int?,
+        hlsUrl: String?
+    ): String? {
+        val usable = candidates.filter { it.url.isNotEmpty() }
+        val progressive = usable.filter { it.progressive }
+
+        val best: AudioStreamCandidate? = when {
+            progressive.isEmpty() -> null
+            maxBitrate == null    -> progressive.maxByOrNull { it.bitrate }
+            else -> {
+                val within = progressive.filter { it.bitrate <= maxBitrate }
+                within.maxByOrNull { it.bitrate } ?: progressive.minByOrNull { it.bitrate }
+            }
+        }
+
+        return best?.url ?: hlsUrl?.takeIf { it.isNotEmpty() }
     }
 }
