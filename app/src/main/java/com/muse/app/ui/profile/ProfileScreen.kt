@@ -50,8 +50,11 @@ fun ProfileScreen(
     var currentUser by remember { mutableStateOf(auth.currentUser) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var syncInfo by remember { mutableStateOf<String?>(null) }
     var isSigningIn by remember { mutableStateOf(false) }
+    var isSyncing by remember { mutableStateOf(false) }
+    var lastSyncAt by remember { mutableStateOf<Long?>(null) }
+    var syncFailed by remember { mutableStateOf(false) }
+    var lastSynced by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
     // Login email/password (Task 9): la VM è pura (seam [FirebaseProfileAuthPort])
     // e lo screen ne osserva solo lo [AuthUiState]; i campi email/password sono
@@ -118,15 +121,18 @@ fun ProfileScreen(
             try {
                 // Esegue subito il pull al login/avvio
                 musicRepository.syncBidirectional()
-                
+                lastSyncAt = System.currentTimeMillis()
+                syncFailed = false
+
                 val lastPlayback = syncService.getLastPlayback()
                 if (lastPlayback != null) {
                     val title = lastPlayback["title"] as? String ?: ""
-                    val pos = (lastPlayback["positionMs"] as? Long) ?: 0L
-                    syncInfo = "Sincronizzato e pronto. Ultimo brano: \"$title\""
+                    lastSynced = lastPlayback["artist"]?.let { a ->
+                        Pair(title, a as? String ?: null)
+                    } ?: Pair(title, null)
                 }
             } catch (e: Exception) {
-                // Ignore
+                // sync fallito all'avvio: nessun orario mostrato (lastSyncAt resta null)
             }
         }
     }
@@ -147,130 +153,75 @@ fun ProfileScreen(
             modifier = Modifier.padding(bottom = 24.dp)
         )
 
-        // Impostazioni (Task 4): sempre visibile, anche non loggato
-        OutlinedButton(
-            onClick = onNavigateToSettings,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.Settings, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Impostazioni")
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
         if (currentUser != null) {
-            // Profilo Utente Connesso
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = currentUser?.email ?: "Utente Muse",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+            // Stato loggato — opzione 1 "Account card" (SDD 2026-12-17)
+            ProfileAccountCard(
+                displayName = ProfileHelpers.displayNameFromEmail(currentUser?.email),
+                email = currentUser?.email ?: "",
+                cloudActive = true,
+                lastSyncAt = lastSyncAt
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.CloudSync,
-                    contentDescription = null,
-                    tint = Color.Green,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+            if (syncFailed) {
                 Text(
-                    text = "Sincronizzazione Cloud Attiva",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.Green)
+                    text = "Errore durante la sincronizzazione.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
                 )
             }
 
-            syncInfo?.let {
-                Spacer(modifier = Modifier.height(16.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
+            lastSynced?.let { (title, artist) ->
+                LastSyncedCard(title, artist)
             }
 
-
-            var isSyncing by remember { mutableStateOf(false) }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Button(
-                onClick = onNavigateToStats,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD700))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Le mie Statistiche (Aura Stats)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Button(
+            ProfileActionRow(
+                icon = Icons.Default.Settings,
+                label = "Impostazioni",
+                chevron = true,
+                busy = false,
+                onClick = onNavigateToSettings
+            )
+            ProfileActionRow(
+                icon = Icons.Default.Star,
+                label = "Le mie statistiche",
+                chevron = true,
+                busy = false,
+                onClick = onNavigateToStats
+            )
+            ProfileActionRow(
+                icon = Icons.Default.CloudSync,
+                label = if (isSyncing) "Sincronizzazione..." else "Sincronizza ora",
+                chevron = false,
+                busy = isSyncing,
                 onClick = {
                     coroutineScope.launch {
                         isSyncing = true
+                        syncFailed = false
                         try {
                             musicRepository.syncBidirectional()
-                            syncInfo = "Sincronizzazione completata (Preferiti, Playlist, Statistiche)."
+                            lastSyncAt = System.currentTimeMillis()
                         } catch (e: Exception) {
-                            syncInfo = "Errore durante la sincronizzazione."
+                            syncFailed = true
                         } finally {
                             isSyncing = false
                         }
                     }
-                },
-                enabled = !isSyncing,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(Icons.Default.CloudSync, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isSyncing) "Sincronizzazione..." else "Sincronizza Ora")
-            }
+                }
+            )
 
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Button(
+            Spacer(modifier = Modifier.height(8.dp))
+            ProfileLogoutRow(
                 onClick = {
                     auth.signOut()
                     currentUser = null
-                    syncInfo = null
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) {
-                Icon(Icons.Default.Logout, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Disconnetti")
-            }
+                    lastSyncAt = null
+                    lastSynced = null
+                    syncFailed = false
+                }
+            )
 
         } else {
             // Login: email/password (Task 9, via [ProfileViewModel]) + Google (mantenuto)
