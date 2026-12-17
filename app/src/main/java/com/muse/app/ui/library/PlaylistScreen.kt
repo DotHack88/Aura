@@ -289,11 +289,7 @@ fun PlaylistScreen(
                         )
 
                         val SpotifyGreen = Color(0xFF1DB954)
-                        val isCurrent = currentTrack != null && (
-                            currentTrack.id == track.id ||
-                            (currentTrack.title.trim().equals(track.title.trim(), ignoreCase = true) &&
-                             (currentTrack.artist.trim().equals(track.artist.trim(), ignoreCase = true) || track.artist.isBlank()))
-                        )
+                        val isCurrent = currentTrack?.isSameTrack(track) == true
                         val isTrackPlaying = isCurrent && isPlayerPlaying
 
                         SwipeToDismissBox(

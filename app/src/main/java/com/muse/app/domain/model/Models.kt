@@ -15,7 +15,16 @@ data class Track(
     val isFavorite: Boolean = false,
     val isDownloaded: Boolean = false,
     val localFilePath: String? = null
-)
+) {
+    /**
+     * Stesso brano = stesso ID video (non vuoto).
+     * NON confrontare titolo/artista: versioni diverse dello stesso titolo
+     * (live, rimasterizzazioni, stream radio) hanno ID diversi e non vanno
+     * segnalate come "in riproduzione".
+     */
+    fun isSameTrack(other: Track): Boolean =
+        id.isNotEmpty() && id == other.id
+}
 
 data class Artist(
     val id: String,
