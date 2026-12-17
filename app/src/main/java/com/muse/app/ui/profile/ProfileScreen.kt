@@ -223,143 +223,43 @@ fun ProfileScreen(
             )
 
         } else {
-            // Login: email/password (Task 9, via [ProfileViewModel]) + Google (mantenuto)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Accedi a Muse",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
+            // Stato non loggato (T4): Impostazioni resta accessibile sopra la
+            // card login (spec Task 4 SDD), poi card login restylata + nota.
+            ProfileActionRow(
+                icon = Icons.Default.Settings,
+                label = "Impostazioni",
+                chevron = true,
+                busy = false,
+                onClick = onNavigateToSettings
+            )
+            Spacer(modifier = Modifier.height(16.dp))
 
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Accedi con il tuo account Google per avere gli stessi preferiti e playlist della web su ogni dispositivo.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Form email/password (Task 9)
-                    OutlinedTextField(
-                        value = emailDraft,
-                        onValueChange = { emailDraft = it },
-                        label = { Text("Email") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !authUi.isBusy
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedTextField(
-                        value = passwordDraft,
-                        onValueChange = { passwordDraft = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !authUi.isBusy
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Button(
-                        onClick = {
-                            if (registerMode) profileVm.emailRegister(emailDraft, passwordDraft)
-                            else profileVm.emailLogin(emailDraft, passwordDraft)
-                        },
-                        enabled = !authUi.isBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                    ) {
-                        if (authUi.isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(if (registerMode) "Registrati" else "Accedi")
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (registerMode) "Hai già un account? Accedi" else "Registrazione",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { registerMode = !registerMode }
-                        )
-                        Text(
-                            text = "Password dimenticata?",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { profileVm.forgotPassword(emailDraft) }
-                        )
-                    }
-
-                    authUi.error?.let {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                    }
-
-                    if (authUi.isResetSent) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Ti abbiamo inviato una email di ripristino.", color = Color.Green, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Button(
-                        onClick = {
-                            errorMessage = null
-                            isSigningIn = true
-                            val options = GoogleSignHelper.buildOptions(context)
-                            val client = GoogleSignIn.getClient(context, options)
-                            googleLauncher.launch(client.signInIntent)
-                        },
-                        enabled = !isSigningIn,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black,
-                            disabledContainerColor = Color.White.copy(alpha = 0.5f),
-                            disabledContentColor = Color.Black.copy(alpha = 0.5f)
-                        )
-                    ) {
-                        if (isSigningIn) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = Color.Black,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(Icons.Default.AccountCircle, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text("Accedi con Google")
-                    }
-
-                    errorMessage?.let {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                    }
-                }
-            }
+            ProfileLoginCard(
+                emailDraft = emailDraft,
+                passwordDraft = passwordDraft,
+                onEmailChange = { emailDraft = it },
+                onPasswordChange = { passwordDraft = it },
+                registerMode = registerMode,
+                onToggleRegister = { registerMode = !registerMode },
+                onForgotPassword = { profileVm.forgotPassword(emailDraft) },
+                onLogin = {
+                    if (registerMode) profileVm.emailRegister(emailDraft, passwordDraft)
+                    else profileVm.emailLogin(emailDraft, passwordDraft)
+                },
+                onGoogle = {
+                    errorMessage = null
+                    isSigningIn = true
+                    val options = GoogleSignHelper.buildOptions(context)
+                    val client = GoogleSignIn.getClient(context, options)
+                    googleLauncher.launch(client.signInIntent)
+                },
+                busy = authUi.isBusy,
+                error = authUi.error,
+                resetSent = authUi.isResetSent,
+                googleBusy = isSigningIn,
+                googleError = errorMessage
+            )
+            LoginInfoNote()
         }
 
         // Sezione Statistiche di Ascolto (T3): carosello orizzontale al posto
