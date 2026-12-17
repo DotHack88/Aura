@@ -157,4 +157,26 @@ class ProfileViewModelTest {
     fun `validateCredentials returns null for valid input`() {
         assertNull(ProfileViewModel.validateCredentials("a@b.com", "secret1"))
     }
+
+    @Test
+    fun `reset clears stale sign-in and reset-sent flags`() = runBlocking {
+        val port = FakeAuthPort()
+        val vm = vm(port)
+
+        // Stato "sporco" dopo un login/ripristino riuscito
+        vm.emailLogin("a@b.com", "secret1")
+        vm.forgotPassword("a@b.com")
+        val before = vm.state.value
+        assertTrue(before.isSignedIn)
+        assertTrue(before.isResetSent)
+
+        vm.reset()
+
+        val s = vm.state.value
+        assertFalse(s.isSignedIn)
+        assertNull(s.signedInUid)
+        assertFalse(s.isResetSent)
+        assertNull(s.error)
+        assertFalse(s.isBusy)
+    }
 }

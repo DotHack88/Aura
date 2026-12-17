@@ -115,6 +115,15 @@ class ProfileViewModel(
         }
     }
 
+    /**
+     * Azzera lo stato UI (chiamato dal logout): evita che flag stantii
+     * (isSignedIn, isResetSent, error) riemergano alla card login del
+     * successivo accesso.
+     */
+    fun reset() {
+        _state.value = AuthUiState()
+    }
+
     companion object {
         const val MIN_PASSWORD_LENGTH = 6
 

@@ -20,6 +20,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.firebase.auth.FirebaseAuth
 import com.muse.app.data.remote.FirestoreSyncService
 import com.muse.app.data.remote.GoogleSignHelper
+import com.muse.app.domain.model.Track
 import kotlinx.coroutines.launch
 
 @Composable
@@ -98,7 +99,7 @@ fun ProfileScreen(
             }
     }
 
-    val topPlayedTracks by musicRepository.getTopPlayedTracks(10).collectAsState(initial = emptyList<com.muse.app.domain.model.Track>())
+    val topPlayedTracks by musicRepository.getTopPlayedTracks(10).collectAsState(initial = emptyList<Track>())
 
     LaunchedEffect(currentUser) {
         if (currentUser != null) {
@@ -205,6 +206,9 @@ fun ProfileScreen(
                     lastSyncAt = null
                     lastSynced = null
                     syncFailed = false
+                    // Non lasciare flag stantii (isSignedIn, isResetSent, error)
+                    // alla card login del prossimo accesso
+                    profileVm.reset()
                 }
             )
 

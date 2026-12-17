@@ -124,8 +124,6 @@ fun ProfileAccountCard(
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
                     )
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
                 }
                 if (lastSyncAt != null) {
                     Text(
@@ -268,12 +266,14 @@ fun LastSyncedCard(
  * (scroll libera: la snap-fling behavior della dipendenza in uso non è
  * disponibile; ruling SDD 2026-12-17).
  * Item: card 96dp con thumbnail + titolo + artista (ellissi, no overflow).
+ * Lista vuota → nessun header né LazyRow (nessun titolo orfano).
  */
 @Composable
 fun TopTracksCarousel(
     tracks: List<Track>,
     modifier: Modifier = Modifier
 ) {
+    if (tracks.isEmpty()) return
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "I tuoi brani più ascoltati",
