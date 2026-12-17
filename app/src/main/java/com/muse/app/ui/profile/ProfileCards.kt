@@ -24,6 +24,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +38,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.muse.app.domain.model.Track
+import com.muse.app.ui.components.MuseThumbnail
 import com.muse.app.ui.settings.AvatarResolver
 import com.muse.app.ui.theme.PrimaryAccent
 import com.muse.app.ui.theme.SecondaryAccent
@@ -244,6 +250,59 @@ fun LastSyncedCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Carosello orizzontale "I tuoi brani più ascoltati": header + LazyRow
+ * (scroll libera: la snap-fling behavior della dipendenza in uso non è
+ * disponibile; ruling SDD 2026-12-17).
+ * Item: card 96dp con thumbnail + titolo + artista (ellissi, no overflow).
+ */
+@Composable
+fun TopTracksCarousel(
+    tracks: List<Track>,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "I tuoi brani più ascoltati",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+        LazyRow(
+            state = rememberLazyListState(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(
+                start = 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp
+            )
+        ) {
+            items(tracks) { track ->
+                Column(modifier = Modifier.width(96.dp)) {
+                    MuseThumbnail(
+                        url = track.thumbnailUrl,
+                        contentDescription = track.title,
+                        size = 96.dp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

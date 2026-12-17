@@ -127,9 +127,8 @@ fun ProfileScreen(
                 val lastPlayback = syncService.getLastPlayback()
                 if (lastPlayback != null) {
                     val title = lastPlayback["title"] as? String ?: ""
-                    lastSynced = lastPlayback["artist"]?.let { a ->
-                        Pair(title, a as? String ?: null)
-                    } ?: Pair(title, null)
+                    val artist = lastPlayback["artist"] as? String
+                    lastSynced = Pair(title, artist)
                 }
             } catch (e: Exception) {
                 // sync fallito all'avvio: nessun orario mostrato (lastSyncAt resta null)
@@ -363,55 +362,11 @@ fun ProfileScreen(
             }
         }
 
-        // Sezione Statistiche di Ascolto
+        // Sezione Statistiche di Ascolto (T3): carosello orizzontale al posto
+        // della lista verticale. Lista vuota → né carosello né header orfano.
         if (topPlayedTracks.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(32.dp))
-            Text(
-                text = "I tuoi brani più ascoltati",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.align(Alignment.Start)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            topPlayedTracks.forEachIndexed { index, track: com.muse.app.domain.model.Track ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${index + 1}",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                            fontWeight = FontWeight.Bold
-                        ),
-                        modifier = Modifier.width(24.dp)
-                    )
-                    MuseThumbnail(
-                        url = track.thumbnailUrl,
-                        contentDescription = track.title,
-                        size = 48.dp
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.height(24.dp))
+            TopTracksCarousel(topPlayedTracks)
         }
     }
     }
