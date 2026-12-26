@@ -37,6 +37,7 @@ import coil.compose.AsyncImage
  * @param size       Dimensione del componente (larghezza e altezza uguali)
  * @param shape      Forma del clip (default: angoli arrotondati 8dp)
  * @param fallbackIcon Icona da mostrare nel placeholder (default: nota musicale)
+ * @param contentScale Come adattare l'immagine (default: Crop). Usa ContentScale.Fit per mostrarla per intero.
  */
 @Composable
 fun MuseThumbnail(
@@ -45,7 +46,8 @@ fun MuseThumbnail(
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
     shape: Shape = RoundedCornerShape(8.dp),
-    fallbackIcon: ImageVector = Icons.Default.MusicNote
+    fallbackIcon: ImageVector = Icons.Default.MusicNote,
+    contentScale: ContentScale = ContentScale.Crop
 ) {
     val effectiveUrl = url?.takeIf { it.isNotBlank() }
     // Se nessun modifier size è specificato esternamente, applichiamo size(size) di default
@@ -89,7 +91,7 @@ fun MuseThumbnail(
                 model = urls.first(),
                 contentDescription = contentDescription,
                 modifier = baseModifier.clip(shape),
-                contentScale = ContentScale.Crop
+                contentScale = contentScale
             )
         }
     } else {

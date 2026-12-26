@@ -348,7 +348,8 @@ fun FullPlayerScreen(
                                     shape = RoundedCornerShape(24.dp)
                                 ),
                             size = 300.dp,
-                            shape = RoundedCornerShape(24.dp)
+                            shape = RoundedCornerShape(24.dp),
+                            contentScale = ContentScale.Fit
                         )
                     }
                 }
@@ -872,7 +873,8 @@ fun FullPlayerScreen(
                                             shape = RoundedCornerShape(20.dp)
                                         ),
                                     size = 280.dp,
-                                    shape = RoundedCornerShape(20.dp)
+                                    shape = RoundedCornerShape(20.dp),
+                                    contentScale = ContentScale.Fit
                                 )
                             }
                         }
