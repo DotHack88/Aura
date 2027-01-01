@@ -38,6 +38,8 @@ import coil.compose.AsyncImage
  * @param shape      Forma del clip (default: angoli arrotondati 8dp)
  * @param fallbackIcon Icona da mostrare nel placeholder (default: nota musicale)
  * @param contentScale Come adattare l'immagine (default: Crop). Usa ContentScale.Fit per mostrarla per intero.
+ * @param fillMaxSize Se true, l'immagine riempie lo spazio disponibile ignorando [size]
+ *   (utile per copertine full-bleed del player).
  */
 @Composable
 fun MuseThumbnail(
@@ -47,11 +49,13 @@ fun MuseThumbnail(
     size: Dp = 56.dp,
     shape: Shape = RoundedCornerShape(8.dp),
     fallbackIcon: ImageVector = Icons.Default.MusicNote,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    fillMaxSize: Boolean = false
 ) {
     val effectiveUrl = url?.takeIf { it.isNotBlank() }
-    // Se nessun modifier size è specificato esternamente, applichiamo size(size) di default
-    val baseModifier = modifier.then(Modifier.size(size))
+    // Se fillMaxSize, non imponiamo una dimensione fissa: il chiamante ha già
+    // passato Modifier.fillMaxSize() e l'immagine riempie lo spazio disponibile.
+    val baseModifier = if (fillMaxSize) modifier else modifier.then(Modifier.size(size))
 
     if (effectiveUrl != null) {
         val urls = effectiveUrl.split(",")

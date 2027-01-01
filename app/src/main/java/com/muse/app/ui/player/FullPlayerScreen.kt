@@ -332,7 +332,7 @@ fun FullPlayerScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color.Black),
+                            .background(Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
                         MuseThumbnail(
@@ -347,7 +347,7 @@ fun FullPlayerScreen(
                                     ),
                                     shape = RoundedCornerShape(24.dp)
                                 ),
-                            size = 300.dp,
+                            fillMaxSize = true,
                             shape = RoundedCornerShape(24.dp),
                             contentScale = ContentScale.Fit
                         )
@@ -857,7 +857,7 @@ fun FullPlayerScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(Color.Black),
+                                    .background(Color.Transparent),
                                 contentAlignment = Alignment.Center
                             ) {
                                 MuseThumbnail(
@@ -872,7 +872,7 @@ fun FullPlayerScreen(
                                             ),
                                             shape = RoundedCornerShape(20.dp)
                                         ),
-                                    size = 280.dp,
+                                    fillMaxSize = true,
                                     shape = RoundedCornerShape(20.dp),
                                     contentScale = ContentScale.Fit
                                 )
