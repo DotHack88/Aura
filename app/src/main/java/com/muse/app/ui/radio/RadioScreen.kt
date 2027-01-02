@@ -184,6 +184,104 @@ val youtubeRadios = listOf(
     )
 )
 
+    RadioStation(
+        videoId = "3d67QLvjR24",
+        name = "Melodic Beats Daily",
+        description = "24/7 Melodic & Progressive House Radio",
+        coverUrl = "https://img.youtube.com/vi/3d67QLvjR24/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "wFvNNe4TrmY",
+        name = "Chillhop Radio",
+        description = "24/7 Chillhop Beats to Study & Relax",
+        coverUrl = "https://img.youtube.com/vi/wFvNNe4TrmY/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "XwdMjS1SSdk",
+        name = "Lofi Morning Mix",
+        description = "Gentle Lofi Beats for Morning Focus",
+        coverUrl = "https://img.youtube.com/vi/XwdMjS1SSdk/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "TfWotiyXGfI",
+        name = "Study Focus Radio",
+        description = "24/7 Calm Music for Concentration",
+        coverUrl = "https://img.youtube.com/vi/TfWotiyXGfI/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "J6G-B1DoDAU",
+        name = "Gaming Stream Radio",
+        description = "Live Gaming & Esports Music",
+        coverUrl = "https://img.youtube.com/vi/J6G-B1DoDAU/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "tZ3VzkbFufg",
+        name = "Retro Game Radio",
+        description = "8-bit & 16-bit Classics Live",
+        coverUrl = "https://img.youtube.com/vi/tZ3VzkbFufg/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "Xhp0UKmEC4E",
+        name = "Jazz Vibes 24/7",
+        description = "Smooth Jazz & Bossa Nova Live",
+        coverUrl = "https://img.youtube.com/vi/Xhp0UKmEC4E/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "EEGe3Ix6gRs",
+        name = "Classical Relaxation",
+        description = "24/7 Classical Music for Relaxation",
+        coverUrl = "https://img.youtube.com/vi/EEGe3Ix6gRs/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "B4X-Bomf-3k",
+        name = "Chill Electronic",
+        description = "24/7 Electronic Beats & Deep House",
+        coverUrl = "https://img.youtube.com/vi/B4X-Bomf-3k/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "OrRetRFtyGc",
+        name = "Lofi Girl Study",
+        description = "24/7 Lofi Hip Hop to Study",
+        coverUrl = "https://img.youtube.com/vi/OrRetRFtyGc/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "5Rq1i8MtIFo",
+        name = "Night Mood Radio",
+        description = "24/7 Chill Beats for Nighttime",
+        coverUrl = "https://img.youtube.com/vi/5Rq1i8MtIFo/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "cPiL3ICFVwo",
+        name = "Morning Melodies",
+        description = "Gentle Wake-Up Music & Acoustic",
+        coverUrl = "https://img.youtube.com/vi/cPiL3ICFVwo/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "RPFJGIRfxy4",
+        name = "Ambient Soundscape",
+        description = "24/7 Ambient & Nature Sounds",
+        coverUrl = "https://img.youtube.com/vi/RPFJGIRfxy4/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "plPp15Fx03w",
+        name = "Retro Game Music",
+        description = "Classic Video Game Soundtracks Live",
+        coverUrl = "https://img.youtube.com/vi/plPp15Fx03w/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "gMELDDezdj8",
+        name = "Focus & Ambient",
+        description = "24/7 Focus Music & Ambient Sounds",
+        coverUrl = "https://img.youtube.com/vi/gMELDDezdj8/hqdefault.jpg"
+    ),
+    RadioStation(
+        videoId = "7qV1OyLn67c",
+        name = "Chillhop Essentials",
+        description = "Curated Chillhop Beats Selection",
+        coverUrl = "https://img.youtube.com/vi/7qV1OyLn67c/hqdefault.jpg"
+    ),
+)
+
 val lofiRadios = listOf(
     RadioStation(
         videoId = "https://ice1.somafm.com/groovesalad-128-mp3",
